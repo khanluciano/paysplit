@@ -1,0 +1,29 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+backend.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+
+# Frontend
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Local-only: design exports, notes, tooling
+figma/
+backend/figma/
+handoff.md
+docs/*
+!docs/DECISIONS.md
+.claude/
+.agents/
+skills-lock.json
+*:Zone.Identifier
