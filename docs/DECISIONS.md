@@ -5,7 +5,6 @@
 - **Double-entry ledger, derived balances** — a balance that can only be computed from immutable lines can't silently disagree with history.
 - **Allocation engine is a pure function** — no DB/provider imports, so priority, rounding and skip rules are unit-testable in isolation.
 - **Rule skipped, never part-paid** — PRD FR-19; predictable and explainable to the user.
-- **A wallet target caps allocations (product decision, differs from PRD FR-10)** — a rule never pushes a wallet past its target; the excess stays in the salary account, and a full wallet's rule is skipped as "Wallet target reached". The cap is applied inside the engine, so money it frees is available to later rules.
 - **Percentages use the original salary** — PRD FR-15; the base doesn't shrink as earlier rules run.
 - **One rule per destination, enforced by a DB unique constraint** — the UI hint isn't enough; concurrent requests return 409.
 - **Unique `(user, pay cycle)` index for automatic runs** — a partial unique index makes a duplicate monthly run impossible, whatever the scheduler or webhook does.

@@ -35,8 +35,6 @@ LAGOS = timezone(timedelta(hours=1))  # West Africa Time has no daylight saving
 INSUFFICIENT = "Skipped — Insufficient Funds"
 PAUSED_DESTINATION = "Skipped — Destination paused"
 OVER_LIMIT = "Skipped — Exceeds transfer limit"
-TARGET_REACHED = "Skipped — Wallet target reached"
-CAPPED_AT_TARGET = "Capped at the wallet target"
 
 
 # ---------------------------------------------------------------- pay cycle
@@ -157,9 +155,8 @@ def _destinations(db: Session, rules: list[SplitRule]) -> dict[uuid.UUID, tuple[
     return out
 
 
-def _engine_rule(rule: SplitRule, cap_kobo: int | None = None) -> EngineRule:
+def _engine_rule(rule: SplitRule) -> EngineRule:
     return EngineRule(
-        cap_kobo=cap_kobo,
         id=str(rule.id),
         name=rule.name,
         priority=rule.priority,
@@ -167,15 +164,6 @@ def _engine_rule(rule: SplitRule, cap_kobo: int | None = None) -> EngineRule:
         value=rule.value,
         created_at=rule.created_at,
     )
-
-
-def _room_under_target(db: Session, rule: SplitRule) -> int | None:
-    """Kobo this wallet can still take before reaching its target; None when it has no target."""
-    wallet = db.get(Wallet, rule.target_wallet_id)
-    if wallet is None or not wallet.target_kobo or wallet.target_kobo <= 0:
-        return None
-    account = db.get(Account, wallet.account_id)
-    return max(0, wallet.target_kobo - (get_account_balance_kobo(db, account.id) if account else 0))
 
 
 def build_plan(db: Session, user: User, base_override_kobo: int | None = None) -> tuple[Plan, list[SplitRule], list[Transaction]]:
@@ -197,21 +185,16 @@ def build_plan(db: Session, user: User, base_override_kobo: int | None = None) -
         if r.destination_type == "BENEFICIARY" and not dests[r.id][2] and calculate_required_kobo(available, _engine_rule(r)) > cap
     }
     runnable = [r for r in rules if not dests[r.id][2] and r.id not in over_limit]
-    # A wallet with a target never takes more than the room left under it; the excess stays in the salary account.
-    caps = {r.id: _room_under_target(db, r) for r in runnable if r.destination_type == "WALLET"}
-    engine_plan = build_allocation_plan(available, [_engine_rule(r, caps.get(r.id)) for r in runnable])
+    engine_plan = build_allocation_plan(available, [_engine_rule(r) for r in runnable])
     by_id = {str(r.id): r for r in rules}
 
     lines: list[PlanLine] = []
     for item in engine_plan.allocated:
         r = by_id[item.rule_id]
-        asked = item.requested_kobo if item.requested_kobo is not None else item.amount_kobo
-        capped = asked > item.amount_kobo
-        lines.append(PlanLine(r.id, r.name, r.destination_type, dests[r.id][0], r.priority, asked, item.amount_kobo, "Planned", CAPPED_AT_TARGET if capped else None))
+        lines.append(PlanLine(r.id, r.name, r.destination_type, dests[r.id][0], r.priority, item.amount_kobo, item.amount_kobo, "Planned"))
     for sk in engine_plan.skipped:
         r = by_id[sk.rule_id]
-        reason = TARGET_REACHED if sk.reason == "TARGET_REACHED" else INSUFFICIENT
-        lines.append(PlanLine(r.id, r.name, r.destination_type, dests[r.id][0], r.priority, sk.required_kobo, 0, "Skipped", reason, sk.available_kobo))
+        lines.append(PlanLine(r.id, r.name, r.destination_type, dests[r.id][0], r.priority, sk.required_kobo, 0, "Skipped", INSUFFICIENT, sk.available_kobo))
     for r in rules:
         if dests[r.id][2]:
             lines.append(PlanLine(r.id, r.name, r.destination_type, dests[r.id][0], r.priority, calculate_required_kobo(available, _engine_rule(r)), 0, "Skipped", PAUSED_DESTINATION, available))
@@ -327,7 +310,7 @@ def run_split(
                 kind = "WALLET_SPLIT" if rule.destination_type == "WALLET" else "BENEFICIARY_PAYOUT"
                 tx_status, signed, note, item_status = "Skipped", 0, f"{l.reason}: needed {l.requested_kobo} kobo, {l.available_kobo} available", "Skipped"
             elif is_wallet:
-                kind, tx_status, signed, note, item_status = "WALLET_SPLIT", "Success", -l.actual_kobo, f"Split to wallet ({l.reason.lower()}; the rest stayed in your salary account)" if l.reason else "Split to wallet", "Success"
+                kind, tx_status, signed, note, item_status = "WALLET_SPLIT", "Success", -l.actual_kobo, "Split to wallet", "Success"
             else:
                 kind, tx_status, signed, note, item_status = "BENEFICIARY_PAYOUT", "Pending", -l.actual_kobo, "Held for bank transfer (not yet sent)", "Pending"
             txn = Transaction(

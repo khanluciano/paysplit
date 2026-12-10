@@ -46,8 +46,8 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
   const activeRules = state.rules.filter((r) => r.status === 'ACTIVE');
 
   const localPlan = useMemo(
-    () => buildAllocationPlan(Math.max(0, state.salaryBalanceKobo), state.rules, state.wallets),
-    [state.salaryBalanceKobo, state.rules, state.wallets]
+    () => buildAllocationPlan(Math.max(0, state.salaryBalanceKobo), state.rules),
+    [state.salaryBalanceKobo, state.rules]
   );
 
   // One shape for both modes so the layout below doesn't care where the numbers come from.
@@ -58,12 +58,12 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
         remainingKobo: preview?.remainingKobo ?? 0,
         allocated: (preview?.lines ?? [])
           .filter((l) => l.status !== 'Skipped')
-          .map((l) => ({ ruleId: l.ruleId, ruleName: `${l.ruleName} → ${l.destinationLabel}`, destinationType: l.destinationType, amountKobo: l.actualKobo, requestedKobo: l.requestedKobo })),
+          .map((l) => ({ ruleId: l.ruleId, ruleName: `${l.ruleName} → ${l.destinationLabel}`, destinationType: l.destinationType, amountKobo: l.actualKobo })),
         skipped: (preview?.lines ?? [])
           .filter((l) => l.status === 'Skipped')
           .map((l) => ({ ruleId: l.ruleId, ruleName: l.ruleName, requiredKobo: l.requestedKobo, availableKobo: l.availableKobo ?? 0, reason: l.reason })),
       }
-    : { ...localPlan, skipped: localPlan.skipped.map((k) => ({ ...k, reason: (k.reason === 'TARGET_REACHED' ? 'Skipped — Wallet target reached' : null) as string | null })) };
+    : { ...localPlan, skipped: localPlan.skipped.map((k) => ({ ...k, reason: null as string | null })) };
   const hasBalance = real ? (preview?.availableKobo ?? 0) > 0 || preview === null : state.salaryBalanceKobo > 0;
 
   const handleRun = async () => {
@@ -202,11 +202,6 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
                         <p className="text-[11px] text-slate-500">
                           {item.destinationType === 'WALLET' ? 'Wallet Transfer' : 'External Beneficiary Payout'}
                         </p>
-                        {item.requestedKobo !== undefined && item.requestedKobo > item.amountKobo && (
-                          <p className="text-[11px] text-amber-700">
-                            Capped at the wallet target: asked {formatKobo(item.requestedKobo)}, the rest stays in your salary account.
-                          </p>
-                        )}
                       </div>
                     </div>
                     <span className="text-xs font-bold text-slate-900">{formatKobo(item.amountKobo)}</span>
@@ -230,7 +225,7 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
                       </div>
                     </div>
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                      {skip.reason?.includes('target') ? 'TARGET REACHED' : 'INSUFFICIENT'}
+                      INSUFFICIENT
                     </span>
                   </div>
                 ))}

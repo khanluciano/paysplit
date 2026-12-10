@@ -219,8 +219,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     state.user.monthlySalaryKobo > 0 ? state.user.monthlySalaryKobo : state.salaryBalanceKobo;
 
   const plannedAllocation = useMemo(
-    () => buildAllocationPlan(Math.max(0, baselineSalaryForPreview), state.rules, state.wallets),
-    [baselineSalaryForPreview, state.rules, state.wallets]
+    () => buildAllocationPlan(Math.max(0, baselineSalaryForPreview), state.rules),
+    [baselineSalaryForPreview, state.rules]
   );
 
   const unreadNotificationsCount = useMemo(
@@ -875,7 +875,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     prev: AppPersistedState,
     amountToSplitKobo: number
   ): { nextState: AppPersistedState; plan: AllocationPlan; createdTransactions: LedgerTransaction[] } => {
-    const plan = buildAllocationPlan(amountToSplitKobo, prev.rules, prev.wallets);
+    const plan = buildAllocationPlan(amountToSplitKobo, prev.rules);
     const nowIso = new Date().toISOString();
     const createdTransactions: LedgerTransaction[] = [];
 

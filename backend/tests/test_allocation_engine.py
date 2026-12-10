@@ -118,32 +118,3 @@ def test_negative_salary_or_rule_value_raises():
             SplitRule(id="bad", name="Bad", priority=1, rule_type=RuleType.FIXED_KOBO, value=-10),
         )
         
-
-# ------------------------------------------------------------------ wallet target cap
-def _rule(id, priority, value, cap=None, kind=RuleType.FIXED_KOBO):
-    return SplitRule(id=id, name=id, priority=priority, rule_type=kind, value=value, cap_kobo=cap)
-
-
-def test_cap_limits_the_allocation_and_the_excess_stays_unallocated():
-    # target 100,000, rule asks 110,000, wallet is empty -> only 100,000 moves, 10,000 stays behind
-    plan = build_allocation_plan(500_000, [_rule("w", 1, 110_000, cap=100_000)])
-    assert plan.allocated[0].amount_kobo == 100_000 and plan.allocated[0].requested_kobo == 110_000
-    assert plan.remaining_kobo == 400_000 and plan.skipped == []
-
-
-def test_cap_frees_money_for_later_rules():
-    # Without the cap rule 2 (needs 80,000) would be skipped: 100,000 - 90,000 leaves only 10,000.
-    plan = build_allocation_plan(100_000, [_rule("w", 1, 90_000, cap=10_000), _rule("b", 2, 80_000)])
-    assert [a.rule_id for a in plan.allocated] == ["w", "b"] and plan.remaining_kobo == 10_000
-
-
-def test_full_wallet_is_skipped_as_target_reached_and_reserves_nothing():
-    plan = build_allocation_plan(100_000, [_rule("w", 1, 50_000, cap=0), _rule("b", 2, 100_000)])
-    assert plan.skipped[0].reason == "TARGET_REACHED" and plan.skipped[0].required_kobo == 50_000
-    assert [a.rule_id for a in plan.allocated] == ["b"]
-
-
-def test_cap_larger_than_the_ask_changes_nothing_and_no_cap_means_no_limit():
-    plan = build_allocation_plan(100_000, [_rule("a", 1, 30_000, cap=500_000), _rule("b", 2, 20_000)])
-    assert [a.amount_kobo for a in plan.allocated] == [30_000, 20_000]
-    assert plan.allocated[0].requested_kobo == 30_000
