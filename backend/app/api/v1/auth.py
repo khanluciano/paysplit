@@ -84,7 +84,7 @@ def _to_user_profile_out(user: User, salary_account_number: str = "") -> UserPro
         kycLast4=user.kyc_last4,
         tierLabel=user.tier_label,
         dvaBankName=user.dva_bank_name,
-        dvaAccountNumber=user.dva_account_number or salary_account_number,
+        dvaAccountNumber=user.dva_account_number or "",  # never expose the internal PS ledger number
         dvaAccountName=user.dva_account_name or user.full_name,
         dvaStatus=user.dva_status,
         employerName=user.employer_name,
@@ -135,11 +135,29 @@ async def register(
     db: Session = Depends(get_db),
 ) -> MessageResponse:
     email = str(payload.email).lower()
-    if db.scalar(select(User.id).where(User.email == email)) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists",
-        )
+    existing = db.scalar(select(User).where(User.email == email))
+    if existing is not None:
+        if existing.is_email_verified or existing.role != "USER" or existing.closed_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists",
+            )
+        # Registered earlier but never verified (for example the code email failed). Nobody has
+        # used this account, so let the sign-up be retried: refresh the details and send a new code.
+        code = generate_otp()
+        existing.full_name = payload.full_name
+        existing.dva_account_name = payload.full_name
+        existing.password_hash = hash_password(payload.password)
+        _store_code(db, existing, code)
+        db.commit()
+        try:
+            await _deliver_code(email, code)
+        except EmailDeliveryError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Verification email could not be sent; request another code",
+            ) from exc
+        return MessageResponse(message="Registration successful. Check your email for a verification code.")
 
     user = User(
         account_code=_new_account_code(),
@@ -290,9 +308,13 @@ def reset_password(
     request: Request,
     db: Session = Depends(get_db),
 ) -> MessageResponse:
-    if not account_security.complete_password_reset(
-        db, str(payload.email), payload.code, payload.newPassword, "USER", _client_ip(request)
-    ):
+    try:
+        ok = account_security.complete_password_reset(
+            db, str(payload.email), payload.code, payload.newPassword, "USER", _client_ip(request)
+        )
+    except account_security.SamePasswordError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That code is invalid or has expired. Request a new one.")
     return MessageResponse(message="Password updated. You can sign in with your new password.")
 
@@ -475,6 +497,8 @@ def change_password(
 ) -> MessageResponse:
     if not verify_password(payload.currentPassword, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+    if verify_password(payload.newPassword, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="New password must be different from your current password")
     user.password_hash = hash_password(payload.newPassword)
     user.token_version += 1  # every existing session ends, including this one
     record_audit(db, "PASSWORD_CHANGED", user.id, entity_type="USER", entity_id=user.id, ip_address=_client_ip(request))

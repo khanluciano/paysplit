@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { closeAccountApi, exportMyDataApi, getStoredAccessToken } from '../../api/client';
 import { saveBlob } from '../../lib/download';
+import { PasswordInput } from '../ui/PasswordInput';
 
 /** Data export and account closure (scope: data & privacy; PRD FR-25). Real sessions only. */
 export const DataPrivacyCard: React.FC<{ onClosed: () => void }> = ({ onClosed }) => {
@@ -69,7 +70,7 @@ export const DataPrivacyCard: React.FC<{ onClosed: () => void }> = ({ onClosed }
           <form onSubmit={doClose} className="mt-3 flex flex-wrap items-end gap-2">
             <div className="min-w-[200px] flex-1">
               <label htmlFor="close-pw" className="mb-1 block text-xs font-medium text-slate-700">Confirm with your password</label>
-              <input id="close-pw" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
+              <PasswordInput id="close-pw" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2 text-sm focus:border-rose-400 focus:outline-none" />
             </div>
             <button type="submit" disabled={busy !== null} className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60">

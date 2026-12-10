@@ -462,3 +462,40 @@ def _login_token_via_mfa(env) -> str:
     sent = _mfa_codes(env)
     res = env.client.post("/api/v1/auth/login", json={"email": "a@example.com", "password": PASSWORD}).json()
     return env.client.post("/api/v1/auth/mfa/verify", json={"challengeId": res["challengeId"], "code": sent[-1]}).json()["accessToken"]
+
+
+# --- review fixes: retry sign-up, same-password, KYC phone ---------------------------------------
+def test_unverified_signup_can_be_retried_but_verified_cannot(env, monkeypatch):
+    import app.api.v1.auth as auth_module
+
+    delivered = []
+
+    async def fake_deliver(email, code):
+        delivered.append((email, code))
+
+    monkeypatch.setattr(auth_module, "_deliver_code", fake_deliver)
+    body = {"fullName": "Retry User", "email": "retry@example.com", "password": "CorrectHorse1234", "confirmPassword": "CorrectHorse1234"}
+    assert env.client.post("/api/v1/auth/register", json=body).status_code == 201
+    assert env.client.post("/api/v1/auth/register", json=body).status_code == 201  # never verified: retry allowed
+    assert len(delivered) == 2
+    verify = env.client.post("/api/v1/auth/verify-email", json={"email": "retry@example.com", "code": delivered[-1][1]})
+    assert verify.status_code == 200
+    assert env.client.post("/api/v1/auth/register", json=body).status_code == 409  # now it really exists
+
+
+def test_new_password_must_differ_from_current(env):
+    make_user(env.Session, "a@example.com")
+    headers = user_headers(env, "a@example.com")
+    same = env.client.post("/api/v1/me/change-password", headers=headers,
+                           json={"currentPassword": PASSWORD, "newPassword": PASSWORD, "confirmPassword": PASSWORD})
+    assert same.status_code == 400 and "different" in same.json()["detail"]
+    code = reset_code(env)
+    assert reset(env, code, pw=PASSWORD).status_code == 400
+    assert reset(env, code).status_code == 200  # the code survived the rejected attempt
+
+
+def test_kyc_start_requires_a_phone_number(env):
+    make_user(env.Session, "a@example.com", kyc="NOT_STARTED", phone="")
+    headers = user_headers(env, "a@example.com")
+    res = env.client.post("/api/v1/kyc/start", headers=headers)
+    assert res.status_code == 422 and "phone" in res.json()["detail"].lower()

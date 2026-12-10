@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { adminForgotPassword, adminLogin, adminResetPassword, getAdminToken } from './adminClient';
 import { Logo } from './AdminLayout';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { ErrorMessage, errorText, inputClass } from './adminUi';
 
 type Mode = 'login' | 'request' | 'reset';
@@ -9,7 +10,9 @@ type Mode = 'login' | 'request' | 'reset';
 const Field: React.FC<{ id: string; label: string } & React.InputHTMLAttributes<HTMLInputElement>> = ({ id, label, ...rest }) => (
   <div>
     <label htmlFor={id} className="mb-2 block text-sm text-slate-900">{label}</label>
-    <input id={id} required className={inputClass} {...rest} />
+    {rest.type === 'password'
+      ? <PasswordInput id={id} required className={inputClass} {...{ ...rest, type: undefined }} />
+      : <input id={id} required className={inputClass} {...rest} />}
   </div>
 );
 

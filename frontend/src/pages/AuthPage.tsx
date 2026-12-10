@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Lock, MailCheck, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, MailCheck, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, MfaRequiredError, registerUser, resendVerification, SESSION_EXPIRED_KEY, verifyEmail } from '../api/client';
 import { useAppState } from '../context/AppStateContext';
 import { ForgotPasswordForm } from '../components/auth/ForgotPasswordForm';
+import { PasswordInput } from '../components/ui/PasswordInput';
 
 export const AuthPage: React.FC = () => {
   const { loginDemo, loginWithBackend, completeMfaLogin } = useAppState();
@@ -84,7 +85,15 @@ export const AuthPage: React.FC = () => {
         setInfo(res.message);
         setMode('verify');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Registration failed');
+        if (err instanceof ApiError && err.status === 503) {
+          // The account was saved but the email did not go out. Send them to the code step, where
+          // "Resend Code" (or simply signing up again) sends a fresh one.
+          setOtpCode('');
+          setMode('verify');
+          setInfo('We could not send the verification email just now. Tap "Resend Code" to try again.');
+        } else {
+          setError(err instanceof Error ? err.message : 'Registration failed');
+        }
       } finally {
         setLoading(false);
       }
@@ -333,18 +342,15 @@ export const AuthPage: React.FC = () => {
                   <label className="mb-1.5 block text-xs font-medium text-slate-700">
                     Password * {mode === 'signup' && <span className="text-slate-400">(min 12 chars)</span>}
                   </label>
-                  <div className="relative">
-                    <input
-                      type="password"
-                      required
-                      minLength={mode === 'signup' ? 12 : 1}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={mode === 'signup' ? 'At least 12 characters' : 'Enter password'}
-                      className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 pr-9 text-sm focus:border-[#24A0ED] focus:outline-none"
-                    />
-                    <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                  </div>
+                  <PasswordInput
+                    required
+                    minLength={mode === 'signup' ? 12 : 1}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'signup' ? 'At least 12 characters' : 'Enter password'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none"
+                  />
                 </div>
 
                 {mode === 'login' && (
@@ -366,10 +372,10 @@ export const AuthPage: React.FC = () => {
                 {mode === 'signup' && (
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-slate-700">Confirm Password *</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       required
                       minLength={12}
+                      autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"

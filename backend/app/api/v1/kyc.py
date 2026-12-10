@@ -34,6 +34,12 @@ async def start_kyc(
     if user.kyc_status == "APPROVED":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="KYC is already approved")
 
+    if not (user.phone or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Add your phone number before starting identity verification",
+        )
+
     settings = get_settings()
     callback_url = f"{settings.frontend_url.rstrip('/')}/kyc"
     try:

@@ -319,7 +319,6 @@ def test_register_verify_email_and_login_on_postgres(world):
         body = {"fullName": "New Person", "email": "new@example.com", "password": PASSWORD, "confirmPassword": PASSWORD}
         assert client.post("/api/v1/auth/register", json={**body, "confirmPassword": "different-password-1"}).status_code == 422
         assert client.post("/api/v1/auth/register", json=body).status_code in (200, 201)
-        assert client.post("/api/v1/auth/register", json=body).status_code == 409              # duplicate account
         (email, code), = world.mail.verification
         assert email == "new@example.com" and len(code) == 6
         # cannot log in (or use the API) until the email is verified
@@ -330,6 +329,7 @@ def test_register_verify_email_and_login_on_postgres(world):
         assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": code}).status_code == 200
         res = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         assert res.status_code == 200 and res.json()["accessToken"]
+        assert client.post("/api/v1/auth/register", json=body).status_code == 409              # duplicate account
         with world.Session() as db:
             row = db.scalar(select(EmailVerificationCode))
             assert row.used_at is not None                                                      # one-use

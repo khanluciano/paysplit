@@ -55,9 +55,13 @@ def admin_forgot_password(
 def admin_reset_password(payload: AdminResetPasswordIn, request: Request, db: Session = Depends(get_db)) -> MessageResponse:
     if payload.newPassword != payload.confirmPassword:
         raise HTTPException(status_code=422, detail="Passwords do not match")
-    if not account_security.complete_password_reset(
-        db, _norm_email(payload.email), payload.code, payload.newPassword, "ADMIN", _ip(request)
-    ):
+    try:
+        ok = account_security.complete_password_reset(
+            db, _norm_email(payload.email), payload.code, payload.newPassword, "ADMIN", _ip(request)
+        )
+    except account_security.SamePasswordError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That code is invalid or has expired. Request a new one.")
     return MessageResponse(message="Password updated. You can sign in with your new password.")
 

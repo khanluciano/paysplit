@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { changePasswordApi, getStoredAccessToken } from '../../api/client';
 import { ModalShell } from './ModalShell';
+import { PasswordInput } from '../ui/PasswordInput';
 
 const inputClass = 'w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none';
 
@@ -59,17 +60,17 @@ export const ChangePasswordModal: React.FC<{ open: boolean; onClose: () => void;
           <div>
             <label htmlFor="cp-current" className="mb-1 block text-xs font-medium text-slate-700">Current Password</label>
             <div className="relative">
-              <input id="cp-current" type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
+              <PasswordInput id="cp-current" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
               <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
             </div>
           </div>
           <div>
             <label htmlFor="cp-new" className="mb-1 block text-xs font-medium text-slate-700">New Password <span className="text-slate-400">(min 12 chars)</span></label>
-            <input id="cp-new" type="password" required minLength={12} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
+            <PasswordInput id="cp-new" required minLength={12} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
           </div>
           <div>
             <label htmlFor="cp-confirm" className="mb-1 block text-xs font-medium text-slate-700">Confirm New Password</label>
-            <input id="cp-confirm" type="password" required minLength={12} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+            <PasswordInput id="cp-confirm" required minLength={12} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
           </div>
           <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#24A0ED] py-2.5 text-sm font-semibold text-white hover:bg-[#1B8CD4] disabled:opacity-60">
             {busy ? 'Updating...' : 'Update Password'}

@@ -206,6 +206,8 @@ def admin_change_password(
 ) -> MessageResponse:
     if not verify_password(payload.currentPassword, admin.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+    if verify_password(payload.newPassword, admin.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="New password must be different from your current password")
     admin.password_hash = hash_password(payload.newPassword)
     admin.token_version += 1
     record_audit(

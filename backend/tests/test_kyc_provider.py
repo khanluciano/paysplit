@@ -233,6 +233,8 @@ def test_kyc_start_webhook_approve_and_status(monkeypatch):
             ).json()["accessToken"]
             headers = {"Authorization": f"Bearer {token}"}
 
+            assert client.post("/api/v1/kyc/start", headers=headers).status_code == 422  # phone required first
+            assert client.patch("/api/v1/me", headers=headers, json={"phone": "08012345678"}).status_code == 200
             started = client.post("/api/v1/kyc/start", headers=headers)
             assert started.status_code == 200
             assert started.json()["sessionId"] == "didit_sess_001"

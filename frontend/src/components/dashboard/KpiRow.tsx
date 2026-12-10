@@ -57,7 +57,9 @@ export const KpiRow: React.FC<KpiRowProps> = ({ onOpenAccountDetails }) => {
 
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span>
-            {maskAccountNumber(state.user.dvaAccountNumber)} {state.user.firstName} {state.user.lastName}
+            {state.user.dvaAccountNumber
+              ? `${maskAccountNumber(state.user.dvaAccountNumber)} ${state.user.firstName} ${state.user.lastName}`
+              : 'Salary account not set up yet'}
           </span>
           <button
             type="button"

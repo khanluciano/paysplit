@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { confirmMfaApi, disableMfaApi, getStoredAccessToken, startMfaApi } from '../../api/client';
 import { useAppState } from '../../context/AppStateContext';
+import { PasswordInput } from '../ui/PasswordInput';
 
 /** Turn two-step verification (emailed sign-in code) on or off. */
 export const TwoStepCard: React.FC = () => {
@@ -86,7 +87,7 @@ export const TwoStepCard: React.FC = () => {
         <form onSubmit={disable} className="mt-3 flex flex-wrap items-end gap-2">
           <div>
             <label htmlFor="mfa-disable-pw" className="mb-1 block text-xs font-medium text-slate-700">Confirm with your password</label>
-            <input id="mfa-disable-pw" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+            <PasswordInput id="mfa-disable-pw" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
           </div>
           <button type="submit" disabled={busy} className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Turn off</button>
           <button type="button" onClick={() => { setDisabling(false); setPassword(''); }} className="px-2 py-2 text-xs text-slate-500">Cancel</button>

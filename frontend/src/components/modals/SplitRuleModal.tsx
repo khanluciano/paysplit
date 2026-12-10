@@ -22,7 +22,9 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
 }) => {
   const { state, saveRule } = useAppState();
   const [name, setName] = useState('');
-  const [priority, setPriority] = useState(1);
+  // Kept as text so it can be cleared and retyped; clamped to 1-10 on blur and on save.
+  const [priority, setPriority] = useState('1');
+  const clampPriority = (v: string) => Math.min(10, Math.max(1, parseInt(v, 10) || 1));
   const [destinationType, setDestinationType] = useState<DestinationType>('WALLET');
   const [targetWalletId, setTargetWalletId] = useState('');
   const [beneficiaryId, setBeneficiaryId] = useState('');
@@ -37,7 +39,7 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
   useEffect(() => {
     if (editingRule) {
       setName(editingRule.name);
-      setPriority(editingRule.priority);
+      setPriority(String(editingRule.priority));
       setDestinationType(editingRule.destinationType);
       setTargetWalletId(editingRule.targetWalletId ?? latest.current.wallets[0]?.id ?? '');
       setBeneficiaryId(editingRule.beneficiaryId ?? latest.current.beneficiaries[0]?.id ?? '');
@@ -51,7 +53,7 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
       const nextPriority =
         latest.current.rules.length > 0 ? Math.max(...latest.current.rules.map((r) => r.priority)) + 1 : 1;
       setName('');
-      setPriority(nextPriority);
+      setPriority(String(nextPriority));
       if (presetBeneficiaryId) {
         setDestinationType('BENEFICIARY');
         setBeneficiaryId(presetBeneficiaryId);
@@ -115,7 +117,7 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
       await saveRule({
         id: editingRule?.id,
         name,
-        priority: Math.min(10, Math.max(1, priority)),
+        priority: clampPriority(priority),
         ruleType,
         value: finalValue,
         destinationType,
@@ -152,14 +154,35 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-700">Priority</label>
-            <input
-              type="number"
-              min={1}
-              max={10}
-              value={priority}
-              onChange={(e) => setPriority(Number(e.target.value) || 1)}
-              className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm text-slate-900 focus:border-[#24A0ED] focus:outline-none"
-            />
+            <div className="flex items-stretch overflow-hidden rounded-xl border border-[#E4E4E4] focus-within:border-[#24A0ED]">
+              <button
+                type="button"
+                aria-label="Decrease priority"
+                onClick={() => setPriority(String(Math.max(1, clampPriority(priority) - 1)))}
+                className="w-9 shrink-0 text-lg text-slate-600 hover:bg-slate-50"
+              >
+                −
+              </button>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                aria-label="Priority"
+                value={priority}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setPriority(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                onBlur={() => setPriority(String(clampPriority(priority)))}
+                className="min-w-0 flex-1 border-x border-[#E4E4E4] px-1 py-2.5 text-center text-sm text-slate-900 focus:outline-none"
+              />
+              <button
+                type="button"
+                aria-label="Increase priority"
+                onClick={() => setPriority(String(Math.min(10, clampPriority(priority) + 1)))}
+                className="w-9 shrink-0 text-lg text-slate-600 hover:bg-slate-50"
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
 

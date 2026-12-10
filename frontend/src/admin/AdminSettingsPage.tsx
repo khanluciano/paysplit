@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { changeAdminPassword, clearAdminToken, getAdminProfile, updateAdminProfile } from './adminClient';
 import { AdminHeader, Avatar, ErrorMessage, Loading, Shell, errorText, inputClass, outlineButton } from './adminUi';
 import { useAdminData } from './useAdminData';
+import { PasswordInput } from '../components/ui/PasswordInput';
 
 type Msg = { ok: boolean; text: string } | null;
 const Notice: React.FC<{ m: Msg }> = ({ m }) =>
@@ -101,10 +102,10 @@ export const AdminSettingsPage: React.FC = () => {
                     <p className="text-lg text-slate-900">Password</p>
                     <p className="text-sm text-slate-500">Use at least 12 characters.</p>
                   </div>
-                  <Field label="Current Password"><input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Enter current password" className={inputClass} /></Field>
+                  <Field label="Current Password"><PasswordInput required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Enter current password" className={inputClass} /></Field>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="New Password"><input type="password" required minLength={12} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="Enter new password" className={inputClass} /></Field>
-                    <Field label="Confirm New Password"><input type="password" required minLength={12} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Re-enter new password" className={inputClass} /></Field>
+                    <Field label="New Password"><PasswordInput required minLength={12} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="Enter new password" className={inputClass} /></Field>
+                    <Field label="Confirm New Password"><PasswordInput required minLength={12} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Re-enter new password" className={inputClass} /></Field>
                   </div>
                   <Notice m={pwMsg} />
                   <button type="submit" className={outlineButton}>Change password</button>

@@ -98,6 +98,12 @@ def test_confirmation_mismatch_duplicate_and_failed_delivery_preserve_pending_us
     assert response.status_code == 503
     with session_factory() as db:
         assert db.scalar(select(User).where(User.email == "sam@example.com")) is not None
+    # Never verified, so the same sign-up may be retried (it now sends a fresh code) ...
+    provider.fail = False
+    assert client.post("/api/v1/auth/register", json=registration_payload()).status_code == 201
+    email, code = provider.messages[-1]
+    assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": code}).status_code == 200
+    # ... but once verified, the email is taken.
     assert client.post("/api/v1/auth/register", json=registration_payload()).status_code == 409
 
 

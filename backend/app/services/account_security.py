@@ -45,6 +45,10 @@ def start_password_reset(db: Session, email: str, role: str, ip: str | None) -> 
     return user, code
 
 
+class SamePasswordError(ValueError):
+    pass
+
+
 def complete_password_reset(db: Session, email: str, code: str, new_password: str, role: str, ip: str | None) -> bool:
     user = db.scalar(select(User).where(User.email == email.lower()))
     if user is None or user.closed_at is not None or (user.role == "ADMIN") != (role == "ADMIN"):
@@ -65,6 +69,10 @@ def complete_password_reset(db: Session, email: str, code: str, new_password: st
         pending.attempts += 1  # five wrong guesses burn the code, so a 6-digit code cannot be brute-forced
         db.commit()
         return False
+    from app.core.security import verify_password
+    if verify_password(new_password, user.password_hash):
+        # Only reached with a correct code, so this reveals nothing to a guesser. The code stays valid.
+        raise SamePasswordError("New password must be different from your current password")
     pending.used_at = now
     user.password_hash = hash_password(new_password)
     user.token_version += 1  # a reset signs out every device, which is the point of resetting

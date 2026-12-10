@@ -7,6 +7,7 @@ import {
   getKycStatus,
   KycStatusResponse,
   startKycVerification,
+  updateProfileApi,
 } from '../api/client';
 import { PageHeader } from '../components/layout/PageHeader';
 import { useAppState } from '../context/AppStateContext';
@@ -26,7 +27,9 @@ function isSupportedIdType(idType: string | null): idType is 'BVN' | 'NIN' {
 }
 
 export const KycOnboardingPage: React.FC = () => {
-  const { updateProfile } = useAppState();
+  const { state, updateProfile, refreshFromServer } = useAppState();
+  const [phone, setPhone] = useState(state.user.phone ?? '');
+  const hasPhone = Boolean((state.user.phone ?? '').trim());
   const navigate = useNavigate();
 
   const [kycStatus, setKycStatus] = useState<KycStatusResponse | null>(null);
@@ -75,6 +78,12 @@ export const KycOnboardingPage: React.FC = () => {
     setError(null);
     setStartingVerification(true);
     try {
+      if (!hasPhone) {
+        if (!phone.trim()) throw new Error('Enter your phone number to continue.');
+        // Saved first: it is needed to open your salary account once you are verified.
+        await updateProfileApi({ phone: phone.trim() });
+        await refreshFromServer();
+      }
       const session = await startKycVerification();
       setVerificationUrl(session.verificationUrl);
       await loadStatus();
@@ -199,6 +208,25 @@ export const KycOnboardingPage: React.FC = () => {
             role="alert"
           >
             {error}
+          </div>
+        )}
+
+        {canStart && !hasPhone && (
+          <div className="mt-5">
+            <label htmlFor="kyc-phone" className="mb-1.5 block text-xs font-medium text-slate-700">
+              Phone number *
+            </label>
+            <input
+              id="kyc-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="08012345678"
+              className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none"
+            />
+            <p className="mt-1 text-xs text-slate-500">Needed to open your salary account after verification.</p>
           </div>
         )}
 

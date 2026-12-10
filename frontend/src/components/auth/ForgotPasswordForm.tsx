@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, MailCheck } from 'lucide-react';
 import { forgotPasswordApi, resetPasswordApi } from '../../api/client';
+import { PasswordInput } from '../ui/PasswordInput';
 
 const inputClass = 'w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none';
 
@@ -83,11 +84,11 @@ export const ForgotPasswordForm: React.FC<{ initialEmail: string; onBack: () => 
           </div>
           <div>
             <label htmlFor="fp-new" className="mb-1.5 block text-xs font-medium text-slate-700">New Password * <span className="text-slate-400">(min 12 chars)</span></label>
-            <input id="fp-new" type="password" required minLength={12} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+            <PasswordInput id="fp-new" required minLength={12} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
           </div>
           <div>
             <label htmlFor="fp-confirm" className="mb-1.5 block text-xs font-medium text-slate-700">Confirm New Password *</label>
-            <input id="fp-confirm" type="password" required minLength={12} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+            <PasswordInput id="fp-confirm" required minLength={12} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
           </div>
           <button type="submit" disabled={busy || code.length !== 6} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#24A0ED] py-3 text-sm font-semibold text-white hover:bg-[#1B8CD4] disabled:opacity-60">
             {busy ? 'Please wait...' : 'Set new password'} <ArrowRight className="h-4 w-4" />
