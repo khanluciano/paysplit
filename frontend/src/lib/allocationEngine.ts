@@ -1,9 +1,11 @@
-import { SplitRule } from '../types/paysplit';
+import { SplitRule, Wallet } from '../types/paysplit';
 
 export interface AllocatedItem {
   ruleId: string;
   ruleName: string;
   amountKobo: number;
+  /** What the rule asked for; larger than amountKobo when the wallet's target capped it. */
+  requestedKobo?: number;
   destinationType: SplitRule['destinationType'];
   targetWalletId?: string;
   beneficiaryId?: string;
@@ -14,7 +16,7 @@ export interface SkippedRule {
   ruleName: string;
   requiredKobo: number;
   availableKobo: number;
-  reason: 'INSUFFICIENT_BALANCE';
+  reason: 'INSUFFICIENT_BALANCE' | 'TARGET_REACHED';
 }
 
 export interface AllocationPlan {
@@ -50,8 +52,10 @@ export function calculateRequiredKobo(originalSalaryKobo: number, rule: Pick<Spl
  * - Sorts active rules by priority ascending (1 runs before 2)
  * - Calculates percentages off original salaryKobo
  * - Skips a rule if its full required amount exceeds remainingKobo
+ * - A wallet with a target never takes more than the room left under it (the excess stays unallocated);
+ *   a wallet already at its target is skipped as TARGET_REACHED
  */
-export function buildAllocationPlan(salaryKobo: number, rules: SplitRule[]): AllocationPlan {
+export function buildAllocationPlan(salaryKobo: number, rules: SplitRule[], wallets: Pick<Wallet, 'id' | 'targetKobo' | 'balanceKobo'>[] = []): AllocationPlan {
   if (salaryKobo < 0) {
     throw new Error('Salary amount cannot be negative');
   }
@@ -65,7 +69,15 @@ export function buildAllocationPlan(salaryKobo: number, rules: SplitRule[]): All
   const skipped: SkippedRule[] = [];
 
   for (const rule of orderedRules) {
-    const requiredKobo = calculateRequiredKobo(salaryKobo, rule);
+    const askedKobo = calculateRequiredKobo(salaryKobo, rule);
+    const wallet = rule.destinationType === 'WALLET' ? wallets.find((w) => w.id === rule.targetWalletId) : undefined;
+    const roomKobo = wallet && wallet.targetKobo && wallet.targetKobo > 0 ? Math.max(0, wallet.targetKobo - wallet.balanceKobo) : null;
+    const requiredKobo = roomKobo === null ? askedKobo : Math.min(askedKobo, roomKobo);
+
+    if (roomKobo !== null && requiredKobo === 0 && askedKobo > 0) {
+      skipped.push({ ruleId: rule.id, ruleName: rule.name, requiredKobo: askedKobo, availableKobo: remainingKobo, reason: 'TARGET_REACHED' });
+      continue;
+    }
 
     if (requiredKobo > remainingKobo) {
       skipped.push({
@@ -83,6 +95,7 @@ export function buildAllocationPlan(salaryKobo: number, rules: SplitRule[]): All
       ruleId: rule.id,
       ruleName: rule.name,
       amountKobo: requiredKobo,
+      requestedKobo: askedKobo,
       destinationType: rule.destinationType,
       targetWalletId: rule.targetWalletId,
       beneficiaryId: rule.beneficiaryId,

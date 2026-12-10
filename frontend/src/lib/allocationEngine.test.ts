@@ -114,3 +114,22 @@ describe('allocationEngine (parity with backend allocation_engine.py)', () => {
     ).toThrow();
   });
 });
+
+describe('wallet target cap', () => {
+  const rule = (id: string, priority: number, value: number, walletId: string) =>
+    ({ id, name: id, priority, ruleType: 'FIXED_KOBO', value, destinationType: 'WALLET', targetWalletId: walletId, status: 'ACTIVE' }) as never;
+
+  it('caps at the room under the target and leaves the excess unallocated', () => {
+    const plan = buildAllocationPlan(500_000, [rule('r', 1, 110_000, 'w')], [{ id: 'w', targetKobo: 100_000, balanceKobo: 0 }]);
+    expect(plan.allocated[0]).toMatchObject({ amountKobo: 100_000, requestedKobo: 110_000 });
+    expect(plan.remainingKobo).toBe(400_000);
+  });
+
+  it('skips a wallet already at its target and ignores wallets without one', () => {
+    const full = buildAllocationPlan(500_000, [rule('r', 1, 50_000, 'w')], [{ id: 'w', targetKobo: 100_000, balanceKobo: 100_000 }]);
+    expect(full.skipped[0].reason).toBe('TARGET_REACHED');
+    expect(full.allocated).toEqual([]);
+    const none = buildAllocationPlan(500_000, [rule('r', 1, 110_000, 'w')], [{ id: 'w', targetKobo: null, balanceKobo: 0 }]);
+    expect(none.allocated[0].amountKobo).toBe(110_000);
+  });
+});

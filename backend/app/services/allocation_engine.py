@@ -19,6 +19,7 @@ class SplitRule:
     target_account_id: str | None = None
     beneficiary_ref: str | None = None
     created_at: datetime | None = None  # tie-breaker for equal priorities (FR-15)
+    cap_kobo: int | None = None  # most this rule may take (room left under a wallet's target); None = no cap
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class AllocatedItem:
     amount_kobo: int
     target_account_id: str | None
     beneficiary_ref: str | None
+    requested_kobo: int | None = None  # what the rule asked for; differs from amount_kobo when capped
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,8 @@ def build_allocation_plan(salary_kobo: int, rules: List[SplitRule]) -> Allocatio
     - Sorts rules by (priority, created_at, id): 1 runs before 2; equal priorities run earlier-created first
     - Calculates percentages off original salary_kobo
     - Skips a rule if its full required amount exceeds remaining_kobo
+    - A rule with cap_kobo never takes more than the cap (the excess simply stays unallocated);
+      a rule whose cap is 0 is skipped as TARGET_REACHED
     """
     if salary_kobo < 0:
         raise ValueError("Salary amount cannot be negative")
@@ -87,7 +91,13 @@ def build_allocation_plan(salary_kobo: int, rules: List[SplitRule]) -> Allocatio
     skipped: List[SkippedRule] = []
 
     for rule in ordered_rules:
-        required_kobo = calculate_required_kobo(salary_kobo, rule)
+        asked_kobo = calculate_required_kobo(salary_kobo, rule)
+        required_kobo = asked_kobo if rule.cap_kobo is None else min(asked_kobo, max(0, rule.cap_kobo))
+
+        if rule.cap_kobo is not None and required_kobo == 0 and asked_kobo > 0:
+            # The destination is already full: nothing to send, and nothing is reserved for it.
+            skipped.append(SkippedRule(rule.id, rule.name, asked_kobo, remaining_kobo, "TARGET_REACHED"))
+            continue
 
         if required_kobo > remaining_kobo:
             skipped.append(
@@ -109,6 +119,7 @@ def build_allocation_plan(salary_kobo: int, rules: List[SplitRule]) -> Allocatio
                 amount_kobo=required_kobo,
                 target_account_id=rule.target_account_id,
                 beneficiary_ref=rule.beneficiary_ref,
+                requested_kobo=asked_kobo,
             )
         )
 
