@@ -153,21 +153,37 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
             </div>
 
             <div className="mt-3 rounded-2xl border border-[#E4E4E4] bg-[#FBFDFF] p-4">
-              <div className="flex items-start justify-between">
+              {state.user.dvaAccountNumber ? (
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-[11px] text-slate-500">Account Number:</p>
+                    <p className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
+                      {state.user.dvaAccountNumber}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyText(state.user.dvaAccountNumber, 'acct')}
+                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+                  >
+                    {copiedAcct ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                  </button>
+                </div>
+              ) : (
                 <div>
                   <p className="text-[11px] text-slate-500">Account Number:</p>
-                  <p className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
-                    {state.user.dvaAccountNumber}
+                  <p className="mt-1 text-xs text-slate-600">
+                    Your salary account isn&apos;t set up yet. It needs completed identity verification and a phone number on your profile.
                   </p>
+                  <button
+                    type="button"
+                    onClick={onOpenAccountDetails}
+                    className="mt-3 rounded-xl bg-[#24A0ED] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1B8CD4]"
+                  >
+                    Create my salary account
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => copyText(state.user.dvaAccountNumber, 'acct')}
-                  className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
-                >
-                  {copiedAcct ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                </button>
-              </div>
+              )}
 
               <p className="mt-3 text-[11px] text-slate-500">Account Name:</p>
               <p className="text-xs font-semibold text-slate-900">{state.user.dvaAccountName}</p>
