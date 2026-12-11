@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, MailCheck, RotateCcw, ShieldCheck, Sparkles }
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, MfaRequiredError, registerUser, resendVerification, SESSION_EXPIRED_KEY, verifyEmail } from '../api/client';
 import { useAppState } from '../context/AppStateContext';
+import { DEMO_ENABLED } from '../api/demoStore';
 import { ForgotPasswordForm } from '../components/auth/ForgotPasswordForm';
 import { PasswordInput } from '../components/ui/PasswordInput';
 
@@ -294,8 +295,8 @@ export const AuthPage: React.FC = () => {
             {mode === 'signup' && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">First Name *</label>
-                  <input
+                  <label htmlFor="f-authpage-first-name-1" className="mb-1.5 block text-xs font-medium text-slate-700">First Name *</label>
+                  <input id="f-authpage-first-name-1"
                     type="text"
                     required
                     value={firstName}
@@ -305,8 +306,8 @@ export const AuthPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">Last Name *</label>
-                  <input
+                  <label htmlFor="f-authpage-last-name-2" className="mb-1.5 block text-xs font-medium text-slate-700">Last Name *</label>
+                  <input id="f-authpage-last-name-2"
                     type="text"
                     required
                     value={lastName}
@@ -327,8 +328,8 @@ export const AuthPage: React.FC = () => {
             ) : mode !== 'verify' ? (
               <>
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">Email Address *</label>
-                  <input
+                  <label htmlFor="f-authpage-email-address-3" className="mb-1.5 block text-xs font-medium text-slate-700">Email Address *</label>
+                  <input id="f-authpage-email-address-3"
                     type="email"
                     required
                     value={email}
@@ -386,8 +387,8 @@ export const AuthPage: React.FC = () => {
               </>
             ) : (
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-700">6-Digit Verification Code *</label>
-                <input
+                <label htmlFor="f-authpage-6-digit-verification-code-4" className="mb-1.5 block text-xs font-medium text-slate-700">6-Digit Verification Code *</label>
+                <input id="f-authpage-6-digit-verification-code-4"
                   type="text"
                   required
                   maxLength={6}
@@ -451,6 +452,7 @@ export const AuthPage: React.FC = () => {
           </>
           )}
 
+          {DEMO_ENABLED && (
           <div className="mt-5 border-t border-slate-100 pt-5">
             <button
               type="button"
@@ -461,6 +463,7 @@ export const AuthPage: React.FC = () => {
               Quick Launch Verified Demo (Paul Clarke — ₦850,000)
             </button>
           </div>
+          )}
           <p className="mt-4 text-center text-[11px] text-slate-400">
             <Link to="/admin/login" className="hover:text-slate-700 hover:underline">
               Admin sign in

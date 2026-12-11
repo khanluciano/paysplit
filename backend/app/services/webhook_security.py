@@ -20,6 +20,17 @@ def verify_paystack_signature(raw_body: bytes, signature_header: str | None, sec
     return hmac.compare_digest(expected, signature_header.strip())
 
 
+def _shorten_floats(value):
+    """Didit canonicalises whole-number floats (1.0) to integers (1) before signing; do the same."""
+    if isinstance(value, dict):
+        return {k: _shorten_floats(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shorten_floats(v) for v in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def verify_didit_signature(
     payload: dict,
     signature_header: str | None,
@@ -40,7 +51,7 @@ def verify_didit_signature(
     if abs(current - ts) > max_age_seconds:
         return False
 
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    canonical = json.dumps(_shorten_floats(payload), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     expected = hmac.new(
         key=webhook_secret.encode("utf-8"),
         msg=canonical,

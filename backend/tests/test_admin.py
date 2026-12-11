@@ -53,6 +53,7 @@ def make_user(Session, email, *, role="USER", kyc="NOT_STARTED", account=True, n
         user = User(
             full_name=name, email=email, password_hash=hash_password(ADMIN_PASSWORD),
             is_email_verified=True, role=role, kyc_status=kyc,
+            dva_status="ACTIVE" if account else "NOT_REQUESTED", dva_account_number=("90" + uuid.uuid4().hex[:8]) if account else None,
         )
         db.add(user)
         db.flush()

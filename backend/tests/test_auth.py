@@ -103,8 +103,13 @@ def test_confirmation_mismatch_duplicate_and_failed_delivery_preserve_pending_us
     assert client.post("/api/v1/auth/register", json=registration_payload()).status_code == 201
     email, code = provider.messages[-1]
     assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": code}).status_code == 200
-    # ... but once verified, the email is taken.
-    assert client.post("/api/v1/auth/register", json=registration_payload()).status_code == 409
+    # ... but once verified, the response is identical to a fresh sign-up (no way to learn which emails exist),
+    # and nothing is created or sent.
+    sent = len(provider.messages)
+    again = client.post("/api/v1/auth/register", json=registration_payload())
+    assert again.status_code == 201 and len(provider.messages) == sent
+    with session_factory() as db:
+        assert len(db.scalars(select(User).where(User.email == "sam@example.com")).all()) == 1
 
 
 def test_verification_is_one_use_and_login_returns_token_user(auth_env):

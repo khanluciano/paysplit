@@ -1,3 +1,4 @@
+import { nextExpectedPayday } from '../../lib/payday';
 import React, { useState } from 'react';
 import { ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -24,10 +25,7 @@ export const KpiRow: React.FC<KpiRowProps> = ({ onOpenAccountDetails }) => {
   const nextPaydayLabel =
     state.user.kycStatus === 'VERIFIED'
       ? (() => {
-          const d = new Date();
-          const day = state.user.expectedPaydayDay || 25;
-          if (d.getDate() > day) d.setMonth(d.getMonth() + 1);
-          d.setDate(day);
+          const d = nextExpectedPayday(state.user.expectedPaydayDay || 25);
           return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         })()
       : '-';

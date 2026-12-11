@@ -38,6 +38,7 @@ export interface Wallet {
   totalAllocatedKobo: number;
   totalMovedBackKobo: number;
   color: WalletColor;
+  description?: string;
   createdAt: string;
 }
 

@@ -30,7 +30,7 @@
 | Email | Brevo | Free transactional tier and a simple HTTP API; behind a small provider class. |
 | Scheduling | APScheduler | In-process, no extra infra; DB advisory lock + unique cycle key make it safe with several instances. |
 | PDF | ReportLab | Receipts and statements without a headless browser. |
-| Passwords / tokens | argon2-cffi, PyJWT | Memory-hard hashing; short-lived stateless tokens (trade-off: no server-side revocation). |
+| Passwords / tokens | argon2-cffi, PyJWT | Memory-hard hashing; short-lived JWTs (30 min) with a per-user `token_version`: a password change, reset or account closure revokes every session. |
 | Rate limiting | slowapi | Per-route limits on auth, reset and pay-in routes. |
 | Frontend | React + Vite + TypeScript + Tailwind | Fast dev loop, typed API client, utility CSS for the Figma-derived design. |
 | Tests | pytest, vitest | pytest with an ephemeral local Postgres for concurrency; vitest for the API client/state logic. |

@@ -161,8 +161,17 @@ def apply_outcome(db: Session, txn: Transaction, outcome: str, reason: str | Non
 
 
 # ---------------------------------------------------------------- sending one payout
-def _lock(db: Session, transaction_id: uuid.UUID) -> Transaction | None:
-    return db.execute(select(Transaction).where(Transaction.id == transaction_id).with_for_update(skip_locked=True)).scalar_one_or_none()
+def _lock(db: Session, transaction_id: uuid.UUID, *, skip_locked: bool = True) -> Transaction | None:
+    return db.execute(select(Transaction).where(Transaction.id == transaction_id).with_for_update(skip_locked=skip_locked)).scalar_one_or_none()
+
+
+_OPERATIONAL_MARKERS = ("balance is not enough", "not enough balance", "insufficient funds in your", "temporarily", "try again later")
+
+
+def _is_operational_rejection(message: str) -> bool:
+    """Refusals caused by OUR float / provider state, not by the user's data: retry later instead of failing."""
+    m = (message or "").lower()
+    return any(marker in m for marker in _OPERATIONAL_MARKERS)
 
 
 def process_payout(db: Session, transaction_id: uuid.UUID, provider: TransferProvider) -> PayoutResult:
@@ -180,18 +189,38 @@ def process_payout(db: Session, transaction_id: uuid.UUID, provider: TransferPro
         db.rollback()
         return PayoutResult("skipped", detail="identity verification is not approved")
     ben = db.get(Beneficiary, txn.beneficiary_id) if txn.beneficiary_id else None
+    reference = payout_reference(txn.id)
     if ben is None:
-        result = apply_outcome(db, txn, FAILED, "The beneficiary no longer exists")
+        # The beneficiary was deleted. Before failing (and refunding) we MUST ask Paystack whether the money already
+        # left, otherwise a transfer that completes later would be paid out AND refunded.
+        try:
+            transfer = provider.verify_transfer(reference)
+        except TransferNotFound:
+            result = apply_outcome(db, txn, FAILED, "The beneficiary no longer exists")
+            db.commit()
+            return result
+        except ProviderError as exc:
+            db.rollback()  # cannot tell: stay Pending and look again next sweep
+            return PayoutResult("pending", detail=str(exc))
+        txn.provider_reference = reference
+        outcome = classify(transfer.status)
+        if outcome == PENDING:
+            db.commit()
+            return PayoutResult("pending", detail=transfer.status)
+        result = apply_outcome(db, txn, outcome, transfer.reason)
         db.commit()
         return result
     if ben.status == "PAUSED":
         db.rollback()
         return PayoutResult("skipped", detail="beneficiary is paused")
 
-    reference = payout_reference(txn.id)
     try:
         transfer = _find_or_create_transfer(db, provider, txn, ben, reference)
     except TransferRejected as exc:
+        if _is_operational_rejection(str(exc)):
+            # Our own Paystack balance is low (or similar): the user did nothing wrong, so do not fail the payout.
+            db.rollback()
+            return PayoutResult("pending", detail=str(exc))
         result = apply_outcome(db, txn, FAILED, str(exc))
         db.commit()
         return result
@@ -244,10 +273,11 @@ def apply_provider_event(db: Session, reference: str, outcome: str, reason: str 
     """A transfer.* webhook, or a verified status found by reconciliation, for one of OUR payouts."""
     txn_id = transaction_id_from_reference(reference)
     txn = None
+    # Wait for the lock (do NOT skip): if a payout is mid-send, the webhook must be applied after it, not dropped.
     if txn_id is not None:
-        txn = _lock(db, txn_id)
+        txn = _lock(db, txn_id, skip_locked=False)
     if txn is None:
-        txn = db.execute(select(Transaction).where(Transaction.provider_reference == reference, Transaction.kind == PAYOUT_KIND).with_for_update(skip_locked=True)).scalar_one_or_none()
+        txn = db.execute(select(Transaction).where(Transaction.provider_reference == reference, Transaction.kind == PAYOUT_KIND).with_for_update()).scalar_one_or_none()
     if txn is None or txn.kind != PAYOUT_KIND:
         db.rollback()
         return PayoutResult("skipped", detail="not one of our transfers")

@@ -32,6 +32,9 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
   const [valueInput, setValueInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Two steps (FR-16): fill in the rule, then review it and explicitly confirm before anything is saved.
+  const [step, setStep] = useState<'form' | 'review'>('form');
+  const [reviewValue, setReviewValue] = useState(0);
 
   const latest = useRef({ wallets: state.wallets, beneficiaries: state.beneficiaries, rules: state.rules });
   latest.current = { wallets: state.wallets, beneficiaries: state.beneficiaries, rules: state.rules };
@@ -67,6 +70,7 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
       setValueInput('30000');
     }
     setError(null);
+    setStep('form');
   // Reset ONLY when the modal opens or a different rule is being edited. Depending on the data arrays here made the
   // form clear itself whenever the background refresh delivered a fresh copy of them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,13 +82,28 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
     setBeneficiaryId((cur) => cur || state.beneficiaries[0]?.id || '');
   }, [state.wallets, state.beneficiaries]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // One rule per destination (FR-14): spot a clash up front instead of failing at the server.
+  const existingRuleForDestination = state.rules.find(
+    (r) =>
+      r.id !== editingRule?.id &&
+      (destinationType === 'WALLET' ? Boolean(targetWalletId) && r.targetWalletId === targetWalletId : Boolean(beneficiaryId) && r.beneficiaryId === beneficiaryId)
+  );
+  const destinationLabel =
+    destinationType === 'WALLET'
+      ? state.wallets.find((w) => w.id === targetWalletId)?.name ?? 'Wallet'
+      : state.beneficiaries.find((b) => b.id === beneficiaryId)?.name ?? 'Beneficiary';
+  const willBeDraft = state.user.kycStatus !== 'VERIFIED';
+
+  const handleReview = (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
     setError(null);
 
     if (!name.trim()) {
       setError('Rule name is required.');
+      return;
+    }
+    if (existingRuleForDestination) {
+      setError(`"${destinationLabel}" already has a rule ("${existingRuleForDestination.name}"). Edit that rule instead of creating a second one.`);
       return;
     }
     if (destinationType === 'WALLET' && !targetWalletId) {
@@ -104,14 +123,22 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
         return;
       }
     } else {
-      const pct = Math.trunc(Number(valueInput));
-      if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
+      const pct = Number(valueInput);
+      if (!Number.isInteger(pct) || pct <= 0 || pct > 100) {
         setError('Percentage must be a whole number between 1 and 100.');
         return;
       }
       finalValue = pct;
     }
 
+    setReviewValue(finalValue);
+    setStep('review');
+  };
+
+  const handleConfirm = async () => {
+    if (saving) return;
+    setError(null);
+    const finalValue = reviewValue;
     setSaving(true);
     try {
       await saveRule({
@@ -127,6 +154,7 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the rule');
+      setStep('form');
     } finally {
       setSaving(false);
     }
@@ -139,11 +167,44 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
       title={editingRule ? 'Edit Split Rule' : 'Create Split Rule'}
       subtitle="Priority 1 executes first. Percentages are computed from original salary inflow."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      {step === 'review' ? (
+        <div className="space-y-4">
+          <p className="text-xs text-slate-600">Check the rule below. Nothing is saved until you confirm.</p>
+          <dl className="divide-y divide-slate-100 rounded-2xl border border-[#E4E4E4] text-xs">
+            {[
+              ['Rule name', name.trim()],
+              ['Destination', `${destinationType === 'WALLET' ? 'Wallet' : 'Beneficiary'} · ${destinationLabel}`],
+              ['Method', ruleType === 'FIXED_KOBO' ? 'Fixed amount' : 'Percentage of the original salary'],
+              ['Value', ruleType === 'FIXED_KOBO' ? formatKobo(reviewValue) : `${reviewValue}%`],
+              ['Priority', `${clampPriority(priority)} (1 runs first)`],
+            ].map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between px-3.5 py-2.5">
+                <dt className="text-slate-500">{k}</dt>
+                <dd className="font-semibold text-slate-900">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {willBeDraft && !editingRule && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Your identity isn't verified yet, so this rule will be saved as a <strong>draft</strong> and will not run. It can be activated once verification is approved.
+            </p>
+          )}
+          {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</div>}
+          <div className="flex items-center gap-3 pt-1">
+            <button type="button" onClick={() => setStep('form')} className="flex-1 rounded-xl border border-[#E4E4E4] bg-white py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Back
+            </button>
+            <button type="button" disabled={saving} onClick={() => void handleConfirm()} className="flex-1 rounded-xl bg-[#24A0ED] py-2.5 text-sm font-semibold text-white hover:bg-[#1B8CD4] disabled:opacity-60">
+              {saving ? 'Saving…' : editingRule ? 'Confirm & save rule' : 'Confirm & add rule'}
+            </button>
+          </div>
+        </div>
+      ) : (
+      <form onSubmit={handleReview} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Rule Name *</label>
-            <input
+            <label htmlFor="f-splitrulemodal-rule-name-1" className="mb-1.5 block text-xs font-medium text-slate-700">Rule Name *</label>
+            <input id="f-splitrulemodal-rule-name-1"
               type="text"
               required
               value={name}
@@ -231,8 +292,8 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
         {/* Destination Selector */}
         {destinationType === 'WALLET' ? (
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Select Wallet *</label>
-            <select
+            <label htmlFor="f-splitrulemodal-select-wallet-2" className="mb-1.5 block text-xs font-medium text-slate-700">Select Wallet *</label>
+            <select id="f-splitrulemodal-select-wallet-2"
               value={targetWalletId}
               onChange={(e) => setTargetWalletId(e.target.value)}
               className="w-full rounded-xl border border-[#E4E4E4] bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#24A0ED] focus:outline-none"
@@ -250,8 +311,8 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
           </div>
         ) : (
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Select Beneficiary *</label>
-            <select
+            <label htmlFor="f-splitrulemodal-select-beneficiary-3" className="mb-1.5 block text-xs font-medium text-slate-700">Select Beneficiary *</label>
+            <select id="f-splitrulemodal-select-beneficiary-3"
               value={beneficiaryId}
               onChange={(e) => setBeneficiaryId(e.target.value)}
               className="w-full rounded-xl border border-[#E4E4E4] bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#24A0ED] focus:outline-none"
@@ -303,8 +364,13 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
           />
         </div>
 
+        {existingRuleForDestination && (
+          <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            "{destinationLabel}" already has a rule ("{existingRuleForDestination.name}"). A destination can only have one, so edit that rule instead.
+          </div>
+        )}
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             {error}
           </div>
         )}
@@ -319,13 +385,14 @@ export const SplitRuleModal: React.FC<SplitRuleModalProps> = ({
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={Boolean(existingRuleForDestination)}
             className="flex-1 rounded-xl bg-[#24A0ED] py-2.5 text-sm font-semibold text-white hover:bg-[#1B8CD4] disabled:opacity-60"
           >
-            {saving ? 'Saving…' : editingRule ? 'Save Rule' : 'Add Split Rule'}
+            Review rule
           </button>
         </div>
       </form>
+      )}
     </ModalShell>
   );
 };

@@ -329,7 +329,7 @@ def test_register_verify_email_and_login_on_postgres(world):
         assert client.post("/api/v1/auth/verify-email", json={"email": email, "code": code}).status_code == 200
         res = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
         assert res.status_code == 200 and res.json()["accessToken"]
-        assert client.post("/api/v1/auth/register", json=body).status_code == 409              # duplicate account
+        assert client.post("/api/v1/auth/register", json=body).status_code == 201              # duplicate: same answer, nothing revealed
         with world.Session() as db:
             row = db.scalar(select(EmailVerificationCode))
             assert row.used_at is not None                                                      # one-use

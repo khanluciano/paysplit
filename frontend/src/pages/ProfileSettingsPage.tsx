@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/layout/PageHeader';
@@ -31,6 +31,32 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
   );
   const [payday, setPayday] = useState(state.user.expectedPaydayDay || 25);
 
+  // The server data arrives after the page first renders (and again on refresh). Re-seed the form from it, but only
+  // while the user has not started editing, so a refresh can never overwrite what they are typing (or save blanks).
+  const serverValues = JSON.stringify([
+    state.user.firstName, state.user.lastName, state.user.email, state.user.phone, state.user.employerName,
+    state.user.monthlySalaryKobo, state.user.expectedPaydayDay,
+  ]);
+  const seededRef = useRef(serverValues);
+  useEffect(() => {
+    const formValues = JSON.stringify([
+      firstName, lastName, email, phone, employerName,
+      nairaToKobo(salaryInput), payday,
+    ]);
+    const wasPristine = formValues === seededRef.current || (!firstName && !lastName && !phone && !employerName && !salaryInput);
+    seededRef.current = serverValues;
+    if (!wasPristine) return;
+    setFirstName(state.user.firstName);
+    setLastName(state.user.lastName);
+    setEmail(state.user.email);
+    setPhone(state.user.phone);
+    setEmployerName(state.user.employerName);
+    setSalaryInput(state.user.monthlySalaryKobo > 0 ? koboToNairaString(state.user.monthlySalaryKobo).replace(/,/g, '') : '');
+    setPayday(state.user.expectedPaydayDay || 25);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverValues]);
+  const [salaryError, setSalaryError] = useState<string | null>(null);
+
   const [notifTab, setNotifTab] = useState<'push' | 'sms' | 'email'>('push');
   const [copiedId, setCopiedId] = useState(false);
   const [copiedAcct, setCopiedAcct] = useState(false);
@@ -54,6 +80,12 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedSalary = salaryInput.trim();
+    if (trimmedSalary && (!/^\d+(\.\d{1,2})?$/.test(trimmedSalary) || nairaToKobo(trimmedSalary) <= 0)) {
+      setSalaryError('Enter your salary as a plain amount in naira, for example 850000 or 850000.50');
+      return;
+    }
+    setSalaryError(null);
     updateProfile({
       firstName,
       lastName,
@@ -228,8 +260,8 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">Personal details</h3>
               <div className="mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-600">First name</label>
-                  <input
+                  <label htmlFor="f-profilesettingspage-first-name-1" className="mb-1 block text-xs text-slate-600">First name</label>
+                  <input id="f-profilesettingspage-first-name-1"
                     type="text"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
@@ -237,8 +269,8 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-600">Last name</label>
-                  <input
+                  <label htmlFor="f-profilesettingspage-last-name-2" className="mb-1 block text-xs text-slate-600">Last name</label>
+                  <input id="f-profilesettingspage-last-name-2"
                     type="text"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
@@ -246,17 +278,21 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-600">Email address</label>
-                  <input
+                  <label htmlFor="f-profilesettingspage-email-address-3" className="mb-1 block text-xs text-slate-600">Email address</label>
+                  <input id="f-profilesettingspage-email-address-3"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none"
+                    readOnly
+                    aria-describedby="profile-email-note"
+                    title="Your sign-in email can't be changed here"
+                    onChange={() => undefined}
+                    className="w-full rounded-xl border border-[#E4E4E4] bg-slate-50 px-3 py-2.5 text-sm text-slate-500 focus:outline-none"
                   />
+                  <p id="profile-email-note" className="mt-1 text-[11px] text-slate-400">Your sign-in email can't be changed here.</p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-slate-600">Phone Number</label>
-                  <input
+                  <label htmlFor="f-profilesettingspage-phone-number-4" className="mb-1 block text-xs text-slate-600">Phone Number</label>
+                  <input id="f-profilesettingspage-phone-number-4"
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -270,8 +306,8 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">Salary Income Source</h3>
               <div className="mt-3.5 space-y-3.5">
                 <div>
-                  <label className="mb-1 block text-xs text-slate-600">Employer</label>
-                  <input
+                  <label htmlFor="f-profilesettingspage-employer-5" className="mb-1 block text-xs text-slate-600">Employer</label>
+                  <input id="f-profilesettingspage-employer-5"
                     type="text"
                     value={employerName}
                     onChange={(e) => setEmployerName(e.target.value)}
@@ -281,18 +317,21 @@ export const ProfileSettingsPage: React.FC<ProfileSettingsPageProps> = ({
                 </div>
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs text-slate-600">Monthly Salary Amount (₦)</label>
-                    <input
+                    <label htmlFor="f-profilesettingspage-monthly-salary-amount-6" className="mb-1 block text-xs text-slate-600">Monthly Salary Amount (₦)</label>
+                    <input id="f-profilesettingspage-monthly-salary-amount-6"
                       type="text"
                       value={salaryInput}
                       onChange={(e) => setSalaryInput(e.target.value)}
                       placeholder="850000"
+                      inputMode="decimal"
+                      aria-invalid={salaryError ? true : undefined}
                       className="w-full rounded-xl border border-[#E4E4E4] px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none"
                     />
+                    {salaryError && <p role="alert" className="mt-1 text-[11px] text-red-600">{salaryError}</p>}
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-slate-600">Expected Payday Day of Month</label>
-                    <select
+                    <label htmlFor="f-profilesettingspage-expected-salary-day-of-the-mon-7" className="mb-1 block text-xs text-slate-600">Expected salary day of the month (an estimate, not a confirmation)</label>
+                    <select id="f-profilesettingspage-expected-salary-day-of-the-mon-7"
                       value={payday}
                       onChange={(e) => setPayday(Number(e.target.value))}
                       className="w-full rounded-xl border border-[#E4E4E4] bg-white px-3 py-2.5 text-sm focus:border-[#24A0ED] focus:outline-none"

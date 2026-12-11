@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_admin
 from app.api.v1.admin import _eligibility, _ip, _executions_for_admin, _rules_for_admin, _salary_accounts
 from app.core.audit import record_audit
-from app.core.config import get_settings
+from app.core.config import get_settings, sandbox_endpoints_enabled
 from app.core.rate_limit import limiter
 from app.models.payment import AdminPayIn
 from app.models.rule import SplitExecution
@@ -118,7 +118,7 @@ def create_pay_in(
     payload: AdminPayInRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=60),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=40),
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> AdminPayInOut:
@@ -128,7 +128,7 @@ def create_pay_in(
     live salary receipt. It cannot reach Paystack's real ``charge.success`` flow because no real bank transfer
     happened; the credit path after that point (ledger, transaction, auto-split, payouts) is identical.
     """
-    if get_settings().app_env.lower() == "production":
+    if not sandbox_endpoints_enabled(get_settings()):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     user = _customer(db, payload.userId)
     account = _salary_accounts(db, [user.id]).get(user.id)
@@ -136,7 +136,9 @@ def create_pay_in(
     if not eligible:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"User is not eligible for a test pay-in: {reason}")
 
-    key = idempotency_key or str(uuid.uuid4())
+    if not idempotency_key:
+        raise HTTPException(status_code=422, detail="An Idempotency-Key header is required so a double-click cannot credit twice")
+    key = idempotency_key
     reference = sandbox_ledger_reference(user.id, f"admin-{key}")
     existing = db.scalar(select(AdminPayIn).where(AdminPayIn.reference == reference))
     if existing is not None:
@@ -164,6 +166,8 @@ def create_pay_in(
     except IntegrityError:  # a concurrent identical request recorded it first
         db.rollback()
         row = db.scalar(select(AdminPayIn).where(AdminPayIn.reference == reference))
+        if row is None:
+            raise HTTPException(status_code=409, detail="The pay-in could not be recorded; check the user's balance before retrying")
     return _out(db, row, _names(db, {row.admin_id, row.user_id}), with_execution=True)
 
 

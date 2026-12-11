@@ -60,7 +60,9 @@ def _profile(user: User) -> AdminProfileOut:
 def _eligibility(user: User, salary_account: Account | None) -> tuple[bool, str | None]:
     if user.kyc_status != "APPROVED":
         return False, "KYC not approved"
-    if salary_account is None:
+    if getattr(user, "closed_at", None) is not None:
+        return False, "Account is closed"
+    if salary_account is None or user.dva_status != "ACTIVE" or not user.dva_account_number:
         return False, "Salary account not provisioned"
     return True, None
 

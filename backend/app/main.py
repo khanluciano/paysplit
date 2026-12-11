@@ -6,7 +6,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.router import api_router
-from app.core.config import get_settings
+from app.core.config import get_settings, sandbox_endpoints_enabled
 from app.core.observability import configure_logging, init_sentry, install_request_logging
 from app.core.rate_limit import limiter
 from app.services import scheduler as scheduler_module
@@ -18,6 +18,8 @@ init_sentry()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Start the background scheduler with the app and stop it cleanly on shutdown."""
+    if len(get_settings().jwt_secret_key.encode()) < 32:  # fail at startup, not on the first login
+        raise RuntimeError("JWT_SECRET_KEY must be set to at least 32 random bytes before the API starts")
     scheduler = None
     if get_settings().scheduler_enabled:
         scheduler_module.STOP.clear()
@@ -31,12 +33,17 @@ async def lifespan(_app: FastAPI):
             scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="PaySplit API", lifespan=lifespan)
+_docs_on = sandbox_endpoints_enabled(settings)
+app = FastAPI(
+    title="PaySplit API", lifespan=lifespan,
+    docs_url="/docs" if _docs_on else None, redoc_url="/redoc" if _docs_on else None,
+    openapi_url="/openapi.json" if _docs_on else None,
+)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 install_request_logging(app)
 allowed_origins = [settings.frontend_url]
-if settings.app_env == "development":
+if sandbox_endpoints_enabled(settings):
     for dev_origin in (
         "http://localhost:5173",
         "http://127.0.0.1:5173",

@@ -143,10 +143,10 @@ class UserProfileOut(BaseModel):
 class ProfileUpdateRequest(BaseModel):
     firstName: str | None = Field(default=None, min_length=1, max_length=80)
     lastName: str | None = Field(default=None, min_length=1, max_length=80)
-    country: str | None = Field(default=None, min_length=2, max_length=8)
+    country: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")  # ISO 3166-1 alpha-2
     phone: str | None = Field(default=None, max_length=32)
     employerName: str | None = Field(default=None, max_length=160)
-    monthlySalaryKobo: int | None = Field(default=None, ge=0)
+    monthlySalaryKobo: int | None = Field(default=None, ge=0, le=10_000_000_000_000)
     expectedPaydayDay: int | None = Field(default=None, ge=1, le=31)
     onboardingWizardCompleted: bool | None = None
 

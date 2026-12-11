@@ -33,7 +33,7 @@ class RuleCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     priority: StrictInt = Field(ge=1, le=10)
     ruleType: RuleType
-    value: StrictInt
+    value: StrictInt = Field(le=10_000_000_000_000)
     destinationType: DestinationType
     targetWalletId: uuid.UUID | None = None
     beneficiaryId: uuid.UUID | None = None
@@ -59,7 +59,7 @@ class RuleUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     priority: StrictInt | None = Field(default=None, ge=1, le=10)
     ruleType: RuleType | None = None
-    value: StrictInt | None = None
+    value: StrictInt | None = Field(default=None, le=10_000_000_000_000)
     status: RuleStatus | None = None
 
     _name = field_validator("name")(lambda cls, v: _strip(v))  # type: ignore[misc]

@@ -178,7 +178,7 @@ def move_to_salary(
     wallet_id: uuid.UUID,
     payload: MoveToSalaryRequest,
     request: Request,
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=60),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=40),
     user: User = Depends(require_verified_kyc),
     db: Session = Depends(get_db),
 ) -> MoveToSalaryResponse:

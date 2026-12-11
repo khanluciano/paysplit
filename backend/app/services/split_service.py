@@ -272,6 +272,15 @@ def run_split(
         return RunResult("no_active_rules", detail="No active split rules")
 
     dests = _destinations(db, rules)
+    # Lock every wallet account we are about to credit, then make sure its wallet still exists. Otherwise a wallet
+    # deleted at this very moment would leave the money in a ledger account no wallet points to.
+    for rule_id, (_, wallet_account, _paused) in dests.items():
+        if wallet_account is None:
+            continue
+        db.execute(select(Account.id).where(Account.id == wallet_account.id).with_for_update())
+        if db.scalar(select(Wallet.id).where(Wallet.account_id == wallet_account.id)) is None:
+            db.rollback()
+            return RunResult("nothing_to_split", detail="A wallet changed while the split was starting. Please try again.")
     clearing = get_or_create_clearing_account(db)
     cycle = current_pay_cycle() if trigger != "AUTOMATIC" else pay_cycle_key(payments[0].created_at)
     pending_ids = {l.rule_id for l in plan.lines if l.status != "Skipped" and dests[l.rule_id][1] is None}

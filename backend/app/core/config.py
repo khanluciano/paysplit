@@ -7,8 +7,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
+SANDBOX_ENVS = {"development", "dev", "local", "test", "testing", "sandbox"}
+
+
+def sandbox_endpoints_enabled(settings) -> bool:
+    """Fake-money endpoints (simulated pay-ins) are allow-listed, never "everything except production"."""
+    return str(settings.app_env).strip().lower() in SANDBOX_ENVS
+
+
 class Settings(BaseSettings):
-    app_env: str = "development"
+    app_env: str = "production"  # fail closed: a deploy that forgets APP_ENV must NOT expose sandbox-only endpoints
     frontend_url: str = "http://localhost:5173"
     database_url: str = "postgresql://localhost/paysplit"
     jwt_secret_key: str = ""

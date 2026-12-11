@@ -161,8 +161,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
         <div className="space-y-3.5">
           <h3 className="text-sm font-semibold text-slate-900">Salary Income Profile</h3>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Employer Name</label>
-            <input
+            <label htmlFor="f-setupwizardmodal-employer-name-1" className="mb-1 block text-xs font-medium text-slate-700">Employer Name</label>
+            <input id="f-setupwizardmodal-employer-name-1"
               type="text"
               value={employer}
               onChange={(e) => setEmployer(e.target.value)}
@@ -171,8 +171,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Monthly Salary (₦)</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-monthly-salary-2" className="mb-1 block text-xs font-medium text-slate-700">Monthly Salary (₦)</label>
+              <input id="f-setupwizardmodal-monthly-salary-2"
                 type="text"
                 value={monthlySalary}
                 onChange={(e) => setMonthlySalary(e.target.value)}
@@ -180,8 +180,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Expected Payday</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-expected-payday-3" className="mb-1 block text-xs font-medium text-slate-700">Expected Payday</label>
+              <input id="f-setupwizardmodal-expected-payday-3"
                 type="number"
                 min={1}
                 max={31}
@@ -199,8 +199,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
           <h3 className="text-sm font-semibold text-slate-900">Create First Wallet</h3>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Wallet Name</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-wallet-name-4" className="mb-1 block text-xs font-medium text-slate-700">Wallet Name</label>
+              <input id="f-setupwizardmodal-wallet-name-4"
                 type="text"
                 value={walletName}
                 onChange={(e) => setWalletName(e.target.value)}
@@ -217,8 +217,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Target Amount (₦)</label>
-            <input
+            <label htmlFor="f-setupwizardmodal-target-amount-5" className="mb-1 block text-xs font-medium text-slate-700">Target Amount (₦)</label>
+            <input id="f-setupwizardmodal-target-amount-5"
               type="text"
               value={walletTarget}
               onChange={(e) => setWalletTarget(e.target.value)}
@@ -232,8 +232,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
         <div className="space-y-3.5">
           <h3 className="text-sm font-semibold text-slate-900">Add First Beneficiary</h3>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Recipient Name</label>
-            <input
+            <label htmlFor="f-setupwizardmodal-recipient-name-6" className="mb-1 block text-xs font-medium text-slate-700">Recipient Name</label>
+            <input id="f-setupwizardmodal-recipient-name-6"
               type="text"
               value={benName}
               onChange={(e) => setBenName(e.target.value)}
@@ -242,8 +242,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Bank</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-bank-7" className="mb-1 block text-xs font-medium text-slate-700">Bank</label>
+              <input id="f-setupwizardmodal-bank-7"
                 type="text"
                 value={benBank}
                 onChange={(e) => setBenBank(e.target.value)}
@@ -251,8 +251,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Account Number</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-account-number-8" className="mb-1 block text-xs font-medium text-slate-700">Account Number</label>
+              <input id="f-setupwizardmodal-account-number-8"
                 type="text"
                 maxLength={10}
                 value={benAcct}
@@ -269,8 +269,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
           <h3 className="text-sm font-semibold text-slate-900">Create First Split Rule</h3>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Rule Name</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-rule-name-9" className="mb-1 block text-xs font-medium text-slate-700">Rule Name</label>
+              <input id="f-setupwizardmodal-rule-name-9"
                 type="text"
                 value={ruleName}
                 onChange={(e) => setRuleName(e.target.value)}
@@ -278,8 +278,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({ open, onClos
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Percentage of Salary (%)</label>
-              <input
+              <label htmlFor="f-setupwizardmodal-percentage-of-salary-10" className="mb-1 block text-xs font-medium text-slate-700">Percentage of Salary (%)</label>
+              <input id="f-setupwizardmodal-percentage-of-salary-10"
                 type="number"
                 min={1}
                 max={100}

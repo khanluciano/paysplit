@@ -328,7 +328,7 @@ def test_app_starts_and_stops_the_scheduler_with_its_lifespan(monkeypatch):
         ran.append(1)
 
     monkeypatch.setattr(scheduler, "scheduled_sweep", fake_sweep)
-    monkeypatch.setattr(main, "get_settings", lambda: SimpleNamespace(scheduler_enabled=True, scheduler_interval_minutes=15))
+    monkeypatch.setattr(main, "get_settings", lambda: SimpleNamespace(jwt_secret_key="x" * 40, scheduler_enabled=True, scheduler_interval_minutes=15))
     captured = {}
     real_build = scheduler.build_scheduler
 
@@ -346,7 +346,7 @@ def test_scheduler_stays_off_when_disabled(monkeypatch):
     import app.main as main
 
     built = []
-    monkeypatch.setattr(main, "get_settings", lambda: SimpleNamespace(scheduler_enabled=False, scheduler_interval_minutes=15))
+    monkeypatch.setattr(main, "get_settings", lambda: SimpleNamespace(jwt_secret_key="x" * 40, scheduler_enabled=False, scheduler_interval_minutes=15))
     monkeypatch.setattr(scheduler, "build_scheduler", lambda m: built.append(m))
     with TestClient(main.app):
         pass

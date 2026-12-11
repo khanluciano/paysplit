@@ -143,8 +143,8 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {!real && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Employer / Sender *</label>
-            <input
+            <label htmlFor="f-accountdetailsmodal-employer-sender-1" className="mb-1.5 block text-xs font-medium text-slate-700">Employer / Sender *</label>
+            <input id="f-accountdetailsmodal-employer-sender-1"
               type="text"
               required
               value={employerInput}
@@ -155,8 +155,8 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
           </div>
           )}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Salary Amount (₦) *</label>
-            <input
+            <label htmlFor="f-accountdetailsmodal-salary-amount-2" className="mb-1.5 block text-xs font-medium text-slate-700">Salary Amount (₦) *</label>
+            <input id="f-accountdetailsmodal-salary-amount-2"
               type="text"
               required
               value={amountInput}

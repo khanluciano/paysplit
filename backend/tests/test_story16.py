@@ -66,7 +66,8 @@ def env(monkeypatch):
 def make_user(Session, email, *, role="USER", kyc="APPROVED", salary=True, phone="") -> uuid.UUID:
     with Session() as db:
         u = User(full_name="Ada Obi", email=email, password_hash=hash_password(PASSWORD), is_email_verified=True,
-                 role=role, kyc_status=kyc, phone=phone)
+                 role=role, kyc_status=kyc, phone=phone,
+                 dva_status="ACTIVE" if salary else "NOT_REQUESTED", dva_account_number=("90" + uuid.uuid4().hex[:8]) if salary else None)
         db.add(u)
         db.flush()
         if salary:
@@ -302,7 +303,7 @@ def test_reconciliation_clean_then_detects_tampering(env):
     uid = make_user(env.Session, "a@example.com")
     add_wallet_rule(env.Session, uid)
     h = admin_headers(env)
-    env.client.post("/api/v1/admin/pay-ins", headers=h, json={"userId": str(uid), "amountKobo": 100_000})
+    env.client.post("/api/v1/admin/pay-ins", headers={**h, "Idempotency-Key": "recon-1"}, json={"userId": str(uid), "amountKobo": 100_000})
     clean = env.client.get("/api/v1/admin/reconciliation?provider_check=false", headers=h).json()
     assert clean["ok"] and clean["journalEntriesChecked"] >= 2 and clean["findings"] == []
     with env.Session() as db:  # corrupt one ledger line directly, as a bug or a bad actor would
@@ -480,7 +481,8 @@ def test_unverified_signup_can_be_retried_but_verified_cannot(env, monkeypatch):
     assert len(delivered) == 2
     verify = env.client.post("/api/v1/auth/verify-email", json={"email": "retry@example.com", "code": delivered[-1][1]})
     assert verify.status_code == 200
-    assert env.client.post("/api/v1/auth/register", json=body).status_code == 409  # now it really exists
+    again = env.client.post("/api/v1/auth/register", json=body)
+    assert again.status_code == 201 and len(delivered) == 2  # same answer as a new sign-up; nothing created or sent
 
 
 def test_new_password_must_differ_from_current(env):

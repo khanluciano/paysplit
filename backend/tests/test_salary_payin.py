@@ -249,8 +249,10 @@ def test_code_and_account_pointing_at_different_users_is_refused(env):
 def test_invalid_payload_is_422_and_bad_signature_is_401(env):
     client, Session, make_user, _, verifier, _, _ = env
     make_user()
-    for bad in ({"reference": "", "amount": 5}, {"reference": "x", "amount": 0}, {"reference": "x", "amount": 10.5}, {"reference": "x" * 90, "amount": 5}):
+    for bad in ({"reference": "", "amount": 5}, {"reference": "x", "amount": 0}, {"reference": "x", "amount": 10.5}):
         assert post(client, charge(**bad)).status_code == 422
+    too_long = post(client, charge(reference="x" * 90, amount=5))  # acknowledged, so Paystack stops retrying it
+    assert too_long.status_code == 200 and too_long.json()["reason"] == "reference_too_long"
     assert post(client, charge(), secret="sk_test_wrong").status_code == 401
 
 

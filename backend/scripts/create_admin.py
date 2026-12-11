@@ -12,6 +12,7 @@ import sys
 
 from sqlalchemy import select
 
+from app.core.audit import record_audit
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.user import User
@@ -32,9 +33,13 @@ def main() -> int:
             action = "created"
         else:
             user.password_hash = hash_password(password)
+            user.token_version += 1  # the password just changed: every session signed in before this must end
             action = "promoted"
         user.role = "ADMIN"
         user.is_email_verified = True
+        db.flush()
+        record_audit(db, "ADMIN_CREATED" if action == "created" else "ADMIN_PROMOTED", user.id,
+                     entity_type="USER", entity_id=user.id, metadata_json={"via": "scripts.create_admin"})
         db.commit()
     print(f"Admin {action}: {email}")
     return 0

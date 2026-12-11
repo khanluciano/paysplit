@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Play, ShieldAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { getStoredAccessToken, previewSplitApi, SplitPreview } from '../../api/client';
+import { getStoredAccessToken, previewSplitApi, SplitLine, SplitPreview } from '../../api/client';
 import { useAppState } from '../../context/AppStateContext';
 import { buildAllocationPlan } from '../../lib/allocationEngine';
 import { formatKobo } from '../../lib/money';
@@ -27,12 +27,15 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
   const real = Boolean(getStoredAccessToken());
   const [preview, setPreview] = useState<SplitPreview | null>(null);
   const [running, setRunning] = useState(false);
+  // After a real run we stay open and show what happened to every rule (successful, pending, failed, skipped).
+  const [result, setResult] = useState<{ status: string; lines: SplitLine[]; allocatedKobo: number } | null>(null);
 
   // Real session: the server is the source of truth for what a run would do right now.
   useEffect(() => {
     if (!open || !real) return undefined;
     let cancelled = false;
     setPreview(null);
+    setResult(null);
     setError(null);
     previewSplitApi()
       .then((p) => !cancelled && setPreview(p))
@@ -79,6 +82,10 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
       if (real) {
         const note = res.serverStatus === 'Pending' ? ' Bank transfers to beneficiaries are held as pending.' : '';
         onExecuted?.(`Split ${(res.serverStatus ?? 'completed').toLowerCase()}: allocated ${formatKobo(res.allocatedKobo ?? 0)}.${note}`);
+        if (res.lines && res.lines.length > 0) {
+          setResult({ status: res.serverStatus ?? 'Completed', lines: res.lines, allocatedKobo: res.allocatedKobo ?? 0 });
+          return; // keep the dialog open on the result screen
+        }
       } else {
         const allocatedText = formatKobo(res.plan?.totalAllocatedKobo ?? 0);
         onExecuted?.(`Executed split run: allocated ${allocatedText} across ${res.plan?.allocated.length ?? 0} rules.`);
@@ -97,7 +104,45 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
       subtitle="Live deterministic preview of your priority-ordered allocation plan"
       maxWidthClass="max-w-xl"
     >
-      {!isVerified ? (
+      {result ? (
+        <div className="space-y-4" role="status">
+          <div className="rounded-2xl border border-[#E4E4E4] bg-[#F8FBFF] p-4">
+            <p className="text-xs text-slate-500">Overall result</p>
+            <p className="mt-1 text-base font-bold text-slate-900">{result.status}</p>
+            <p className="mt-1 text-xs text-slate-600">Allocated (sent or in progress): {formatKobo(result.allocatedKobo)}</p>
+          </div>
+          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+            {result.lines.map((line) => {
+              const tone =
+                line.status === 'Success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : line.status === 'Pending' ? 'border-sky-200 bg-sky-50 text-sky-800'
+                : line.status === 'Skipped' ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-rose-200 bg-rose-50 text-rose-800';
+              return (
+                <div key={line.ruleId} className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${tone}`}>
+                  <div>
+                    <p className="text-xs font-semibold">{line.ruleName} → {line.destinationLabel}</p>
+                    <p className="text-[11px] opacity-90">
+                      {line.status === 'Skipped'
+                        ? line.reason ?? `Needs ${formatKobo(line.requestedKobo)}, only ${formatKobo(line.availableKobo ?? 0)} left`
+                        : line.status === 'Failed' ? line.reason ?? 'The transfer did not go through; the money is back in your salary account'
+                        : line.status === 'Pending' ? 'Waiting for the bank to confirm'
+                        : 'Completed'}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-bold">{formatKobo(line.status === 'Skipped' ? line.requestedKobo : line.actualKobo)}</p>
+                    <p className="text-[10px] font-semibold uppercase">{line.status}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" onClick={onClose} className="w-full rounded-xl bg-[#24A0ED] py-2.5 text-sm font-semibold text-white hover:bg-[#1B8CD4]">
+            Done
+          </button>
+        </div>
+      ) : !isVerified ? (
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
@@ -233,8 +278,19 @@ export const RunSplitModal: React.FC<RunSplitModalProps> = ({
             </div>
           )}
 
+          {real && preview && preview.notes.length > 0 && (
+            <ul className="space-y-1 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+              {preview.notes.map((n) => (<li key={n}>{n}</li>))}
+            </ul>
+          )}
+          {real && preview && !preview.canRun && preview.notes.length === 0 && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              A split can't run right now. Check that you have active rules and unsplit salary.
+            </p>
+          )}
+
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {error}
             </div>
           )}

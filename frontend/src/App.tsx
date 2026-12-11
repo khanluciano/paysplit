@@ -24,7 +24,7 @@ import { AdminUserDetailPage } from './admin/AdminUserDetailPage';
 import { AdminUsersPage } from './admin/AdminUsersPage';
 
 const AppShell: React.FC = () => {
-  const { state } = useAppState();
+  const { state, backendUnavailable } = useAppState();
   const [accountDetailsOpen, setAccountDetailsOpen] = useState(false);
 
   if (!state.isAuthenticated) {
@@ -39,6 +39,11 @@ const AppShell: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FBFDFF]">
       <TopNavbar onOpenPayIn={() => setAccountDetailsOpen(true)} />
+      {backendUnavailable && (
+        <div role="alert" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">
+          We can't reach PaySplit right now, so the balances below may be out of date. We'll keep trying.
+        </div>
+      )}
       <Routes>
         <Route path="/auth" element={<Navigate to="/dashboard" replace />} />
         <Route

@@ -12,7 +12,7 @@ class WalletCreateRequest(BaseModel):
 
     name: str = Field(min_length=1, max_length=80)
     category: str = Field(default="General", min_length=1, max_length=40)
-    targetKobo: StrictInt | None = Field(default=None, gt=0)
+    targetKobo: StrictInt | None = Field(default=None, gt=0, le=10_000_000_000_000)
     description: str = Field(default="", max_length=300)
     color: WalletColor = "green"
 
@@ -32,7 +32,7 @@ class WalletUpdateRequest(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=80)
     category: str | None = Field(default=None, min_length=1, max_length=40)
-    targetKobo: StrictInt | None = Field(default=None, gt=0)
+    targetKobo: StrictInt | None = Field(default=None, gt=0, le=10_000_000_000_000)
     description: str | None = Field(default=None, max_length=300)
     color: WalletColor | None = None
 

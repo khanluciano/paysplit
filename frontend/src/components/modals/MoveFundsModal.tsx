@@ -39,10 +39,10 @@ export const MoveFundsModal: React.FC<MoveFundsModalProps> = ({ open, onClose, w
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-slate-700">
+          <label htmlFor="f-movefundsmodal-amount-to-move-back-to-salary--1" className="mb-1.5 block text-xs font-medium text-slate-700">
             Amount to Move Back to Salary Account (₦) *
           </label>
-          <input
+          <input id="f-movefundsmodal-amount-to-move-back-to-salary--1"
             type="text"
             required
             value={amountInput}

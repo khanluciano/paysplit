@@ -22,6 +22,44 @@ export interface AppPersistedState {
 
 const STORAGE_KEY = 'paysplit_app_state_v1';
 
+/**
+ * The offline demo (fake "Paul Clarke" account, local-only money) exists for local development only.
+ * It is OFF in production builds unless VITE_ENABLE_DEMO=true is set on purpose, so a real visitor can never be
+ * shown fabricated balances.
+ */
+const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean; VITE_ENABLE_DEMO?: string } }).env;
+export const DEMO_ENABLED: boolean = Boolean(viteEnv?.DEV) || viteEnv?.VITE_ENABLE_DEMO === 'true';
+
+/** An empty, fake-data-free state: what a real session starts from before the server answers. */
+export function createBlankState(authenticated: boolean): AppPersistedState {
+  const base = createNewUserState({ firstName: '', lastName: '', email: '' });
+  return {
+    ...base,
+    isAuthenticated: authenticated,
+    user: {
+      ...base.user,
+      id: '',
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      dvaBankName: '',
+      dvaAccountNumber: '',
+      dvaAccountName: '',
+    },
+    notifications: [],
+  };
+}
+
+/** Remove anything an earlier version (or demo mode) left in this browser. */
+export function clearPersistedState(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function createVerifiedDemoState(): AppPersistedState {
   return {
     isAuthenticated: true,
@@ -381,6 +419,7 @@ export function loadPersistedState(): AppPersistedState {
 }
 
 export function savePersistedState(state: AppPersistedState): void {
+  if (!DEMO_ENABLED) return; // real sessions keep nothing but the token: no names, balances or account numbers on disk
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {

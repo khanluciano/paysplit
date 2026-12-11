@@ -303,6 +303,7 @@ export const DestinationsPage: React.FC = () => {
                             <button
                               type="button"
                               title="View beneficiary"
+                              aria-label="View beneficiary"
                               onClick={() => navigate(`/destinations/beneficiary/${b.id}`)}
                               className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                             >
@@ -311,6 +312,7 @@ export const DestinationsPage: React.FC = () => {
                             <button
                               type="button"
                               title="Edit beneficiary"
+                              aria-label="Edit beneficiary"
                               onClick={() => {
                                 setEditingBen(b);
                                 setAddBenOpen(true);
@@ -322,6 +324,7 @@ export const DestinationsPage: React.FC = () => {
                             <button
                               type="button"
                               title="Delete beneficiary"
+                              aria-label="Delete beneficiary"
                               onClick={async () => {
                                 const res = await deleteBeneficiary(b.id);
                                 if (!res.ok) window.alert(res.error ?? 'Could not delete beneficiary');

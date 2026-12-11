@@ -12,6 +12,7 @@ import {
   deleteRuleApi,
   deleteWalletApi,
   getSplitExecutionApi,
+  SplitLine,
   getBootstrap,
   pickEditableProfileFields,
   updateNotificationPrefsApi,
@@ -34,8 +35,11 @@ import {
 } from '../api/client';
 import {
   AppPersistedState,
+  clearPersistedState,
+  createBlankState,
   createNewUserState,
   createVerifiedDemoState,
+  DEMO_ENABLED,
   loadPersistedState,
   savePersistedState,
 } from '../api/demoStore';
@@ -58,6 +62,7 @@ interface CreateWalletInput {
   category: string;
   targetKobo: number | null;
   color: WalletColor;
+  description?: string;
 }
 
 interface CreateBeneficiaryInput {
@@ -91,6 +96,8 @@ interface RunSplitResult {
   serverStatus?: string;
   allocatedKobo?: number;
   duplicate?: boolean;
+  /** Real sessions: every rule's outcome (Success / Pending / Failed / Skipped) for the result screen. */
+  lines?: SplitLine[];
   plan?: AllocationPlan;
   createdTransactions?: LedgerTransaction[];
 }
@@ -102,6 +109,7 @@ interface AppContextValue {
   unreadNotificationsCount: number;
   // Auth
   loginDemo: (email?: string) => void;
+  backendUnavailable: boolean;
   loginWithBackend: (input: { email: string; password: string }) => Promise<BackendUserResponse>;
   completeMfaLogin: (input: { challengeId: string; code: string }) => Promise<BackendUserResponse>;
   registerAccount: (input: { firstName: string; lastName: string; email: string; phone?: string }) => void;
@@ -204,7 +212,12 @@ function makeRef(): string {
 }
 
 export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<AppPersistedState>(() => loadPersistedState());
+  const [state, setState] = useState<AppPersistedState>(() => {
+    if (DEMO_ENABLED) return loadPersistedState();
+    clearPersistedState();
+    return createBlankState(Boolean(getStoredAccessToken()));
+  });
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
 
   useEffect(() => {
     savePersistedState(state);
@@ -271,12 +284,13 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       }
-      const fresh = createNewUserState({
-        firstName,
-        lastName,
-        email: authRes.user.email,
-      });
+      const fresh = DEMO_ENABLED
+        ? createNewUserState({ firstName, lastName, email: authRes.user.email })
+        : createBlankState(true); // never show a made-up account number while the real one loads
       fresh.user.id = authRes.user.id;
+      fresh.user.firstName = firstName;
+      fresh.user.lastName = lastName;
+      fresh.user.email = authRes.user.email;
       return fresh;
     });
     return authRes.user;
@@ -293,7 +307,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const logout = () => {
     setStoredAccessToken(null);
-    setState((prev) => ({ ...prev, isAuthenticated: false }));
+    setBackendUnavailable(false);
+    // Real sessions: drop every trace of the account from memory too. Demo mode keeps its local copy.
+    setState((prev) => (DEMO_ENABLED ? { ...prev, isAuthenticated: false } : createBlankState(false)));
   };
 
   const resetDemoData = () => {
@@ -475,8 +491,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           : prev.user,
         notificationPrefs: boot.notificationPrefs ?? prev.notificationPrefs,
       }));
-    } catch {
-      // Keep the local copy if the API is unreachable or the session expired.
+      setBackendUnavailable(false);
+    } catch (err) {
+      // A 401 is handled by the session-expiry handler; anything else means we could not reach the API, and the
+      // screen must say so instead of quietly showing numbers that may be out of date.
+      if (!(err instanceof ApiError && err.status === 401)) setBackendUnavailable(true);
     }
   }, []);
   hydrateFromBackendRef.current = hydrateFromBackend;
@@ -528,6 +547,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       category: input.category,
       targetKobo: input.targetKobo,
       color: input.color,
+      description: input.description?.trim() ?? '',
     });
     setState((prev) => ({ ...prev, wallets: [...prev.wallets, wallet] }));
     return wallet;
@@ -860,12 +880,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const run = await runSplitApi();
       let allocated = 0;
+      let lines: SplitLine[] | undefined;
       if (run.executionId) {
         const detail = await getSplitExecutionApi(run.executionId);
-        allocated = detail.items.filter((i) => i.status !== 'Skipped').reduce((sum, i) => sum + i.actualKobo, 0);
+        lines = detail.items;
+        // Only money that actually moved or is in flight counts; skipped and failed lines did not allocate anything.
+        allocated = detail.items.filter((i) => i.status === 'Success' || i.status === 'Pending').reduce((sum, i) => sum + i.actualKobo, 0);
       }
       await hydrateFromBackend();
-      return { ok: true, serverStatus: run.status ?? undefined, allocatedKobo: allocated, duplicate: run.result === 'duplicate' };
+      return { ok: true, serverStatus: run.status ?? undefined, allocatedKobo: allocated, duplicate: run.result === 'duplicate', lines };
     } catch (err) {
       return { ok: false, error: errorMessage(err, 'Split run failed') };
     }
@@ -1123,6 +1146,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     plannedAllocation,
     unreadNotificationsCount,
     loginDemo,
+    backendUnavailable,
     loginWithBackend,
     completeMfaLogin,
     registerAccount,

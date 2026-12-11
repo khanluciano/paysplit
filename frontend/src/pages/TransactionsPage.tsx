@@ -71,6 +71,10 @@ export const TransactionsPage: React.FC = () => {
   const [filter, setFilter] = useState<'ALL' | 'WALLET' | 'BENEFICIARY'>('ALL');
   const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [destination, setDestination] = useState(''); // "w:<id>" or "b:<id>"
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [selectedTx, setSelectedTx] = useState<LedgerTransaction | null>(null);
 
   // Real session: the server filters, searches and pages (the app only holds the latest 50 in memory).
@@ -94,6 +98,11 @@ export const TransactionsPage: React.FC = () => {
     listTransactionsApi({
       kind: filter === 'WALLET' ? 'WALLET_SPLIT,WALLET_TO_SALARY' : filter === 'BENEFICIARY' ? 'BENEFICIARY_PAYOUT' : undefined,
       q: debouncedSearch.trim() || undefined,
+      status: statusFilter || undefined,
+      walletId: destination.startsWith('w:') ? destination.slice(2) : undefined,
+      beneficiaryId: destination.startsWith('b:') ? destination.slice(2) : undefined,
+      from: dateFrom || undefined,
+      to: dateTo || undefined,
       page,
       pageSize: PAGE_SIZE,
     })
@@ -109,7 +118,7 @@ export const TransactionsPage: React.FC = () => {
       cancelled = true;
     };
     // latestId: refetch when a new transaction (e.g. a salary or split) arrives.
-  }, [real, filter, debouncedSearch, page, latestId]);
+  }, [real, filter, debouncedSearch, statusFilter, destination, dateFrom, dateTo, page, latestId]);
 
   const localFiltered = useMemo(() => {
     return state.transactions
@@ -118,6 +127,10 @@ export const TransactionsPage: React.FC = () => {
         if (filter === 'BENEFICIARY') return tx.kind === 'BENEFICIARY_PAYOUT';
         return true;
       })
+      .filter((tx) => !statusFilter || tx.status === statusFilter)
+      .filter((tx) => !destination || tx.walletId === destination.slice(2) || tx.beneficiaryId === destination.slice(2))
+      .filter((tx) => !dateFrom || tx.dateIso.slice(0, 10) >= dateFrom)
+      .filter((tx) => !dateTo || tx.dateIso.slice(0, 10) <= dateTo)
       .filter((tx) => {
         if (!search.trim()) return true;
         const q = search.toLowerCase();
@@ -127,7 +140,7 @@ export const TransactionsPage: React.FC = () => {
           tx.category.toLowerCase().includes(q)
         );
       });
-  }, [state.transactions, filter, search]);
+  }, [state.transactions, filter, search, statusFilter, destination, dateFrom, dateTo]);
 
 
 
@@ -203,6 +216,53 @@ export const TransactionsPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="mb-4 flex flex-wrap items-end gap-2.5 border-b border-slate-100 pb-4">
+          <label className="text-[11px] text-slate-500">
+            Status
+            <select
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+              className="mt-1 block rounded-xl border border-[#E4E4E4] bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-[#24A0ED] focus:outline-none"
+            >
+              <option value="">All statuses</option>
+              {['Success', 'Pending', 'Retrying', 'Failed', 'Reversed', 'Skipped'].map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[11px] text-slate-500">
+            Wallet or beneficiary
+            <select
+              value={destination}
+              onChange={(e) => { setDestination(e.target.value); setPage(1); }}
+              className="mt-1 block max-w-[200px] rounded-xl border border-[#E4E4E4] bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-[#24A0ED] focus:outline-none"
+            >
+              <option value="">All destinations</option>
+              {state.wallets.map((w) => (<option key={w.id} value={`w:${w.id}`}>Wallet · {w.name}</option>))}
+              {state.beneficiaries.map((b) => (<option key={b.id} value={`b:${b.id}`}>Beneficiary · {b.name}</option>))}
+            </select>
+          </label>
+          <label className="text-[11px] text-slate-500">
+            From
+            <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              className="mt-1 block rounded-xl border border-[#E4E4E4] bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-[#24A0ED] focus:outline-none" />
+          </label>
+          <label className="text-[11px] text-slate-500">
+            To
+            <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+              className="mt-1 block rounded-xl border border-[#E4E4E4] bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-[#24A0ED] focus:outline-none" />
+          </label>
+          {(statusFilter || destination || dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => { setStatusFilter(''); setDestination(''); setDateFrom(''); setDateTo(''); setPage(1); }}
+              className="rounded-xl border border-[#E4E4E4] px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+
         {rows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 py-14 text-center">
             {loadError ? (
@@ -234,7 +294,10 @@ export const TransactionsPage: React.FC = () => {
                   <tr
                     key={tx.id}
                     onClick={() => setSelectedTx(tx)}
-                    className="cursor-pointer transition hover:bg-slate-50/80"
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedTx(tx); } }}
+                    tabIndex={0}
+                    aria-label={`Open transaction ${tx.reference}`}
+                    className="cursor-pointer transition hover:bg-slate-50/80 focus:bg-slate-50 focus:outline-none"
                   >
                     <td className="py-3.5 pr-3 font-mono text-[11px] text-slate-600">{tx.reference}</td>
                     <td className="py-3.5 px-3 font-medium text-slate-900">{tx.destinationLabel}</td>

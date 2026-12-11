@@ -11,6 +11,33 @@ backend/    FastAPI + SQLAlchemy 2 + Alembic, PostgreSQL (Neon)
 docs/       DECISIONS.md (decision log + tool-choice write-up)
 ```
 
+## Architecture (one page)
+```
+Browser (React) --JWT--> FastAPI  api/v1/*  (thin: auth, validation, ownership checks)
+                              |
+                              v
+                        services/*   the business logic
+   allocation_engine  (pure function: salary + rules -> plan; no DB, no network)
+   split_service      (locks the salary account, applies a plan as ONE ledger entry + execution record)
+   ledger_service     (double-entry postings; balances are SUM()s, never stored)
+   transfer_service   (pays beneficiaries; deterministic reference = safe to retry; verifies with Paystack first)
+   scheduler          (APScheduler sweep: missed splits, pending payouts, payday reminders)
+                              |
+              providers/*  Paystack (DVA, transfers, verify)  ·  Didit (KYC)  ·  Brevo (email)
+                              |
+                        PostgreSQL  (row locks, partial unique indexes, CHECKs, append-only ledger triggers)
+
+Money path:  Paystack charge.success --(HMAC verified, re-verified with Paystack)--> salary credit (unique reference)
+             --> auto split (unique per user+cycle) --> wallet credits (internal) + CLEARING --> payouts --> transfer.* webhooks
+```
+The core (engine, ledger, scheduler) never imports a provider SDK; providers sit behind interfaces: one `PaymentProvider`
+(`providers/paystack.py`: bank lookup, verify a payment, collection accounts, transfers; chosen in `get_payment_provider()`)
+and `VerificationProvider` for KYC, so swapping Paystack or Didit is a new adapter.
+
+## Live API documentation
+Interactive OpenAPI (Swagger UI) for every endpoint: **https://paysplit-bdxj.onrender.com/docs**
+(the free Render instance sleeps when idle, so the first request can take about a minute).
+
 ## Run it locally
 
 **Backend** (Python 3.12)
@@ -20,14 +47,29 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env            # fill in: DATABASE_URL, JWT_SECRET_KEY (>=32 bytes), PAYSTACK_SECRET_KEY (sk_test_...),
                                 # DIDIT_*, BREVO_API_KEY / EMAIL_FROM
 .venv/bin/alembic upgrade head
-.venv/bin/uvicorn app.main:app --reload      # http://localhost:8000/docs  (OpenAPI)
+.venv/bin/uvicorn app.main:app --reload      # http://localhost:8000/docs  (OpenAPI; only served when APP_ENV=development)
 ```
 
 **Frontend**
 ```bash
 cd frontend && npm install && npm run dev    # http://localhost:5173
 ```
-Set `VITE_API_URL` if the API is not on `http://localhost:8000`. Without a login, the app runs in an offline demo mode.
+Set `VITE_API_URL` if the API is not on `http://localhost:8000`.
+An offline demo (fake account, local-only money) exists for **local development only**: it is on under `npm run dev`
+and OFF in production builds unless `VITE_ENABLE_DEMO=true` is set on purpose. A deployed app never shows fake data.
+
+| Frontend variable | Purpose |
+|---|---|
+| `VITE_API_URL` | API base URL (default `http://localhost:8000/api/v1`) |
+| `VITE_SENTRY_DSN` | Optional browser error tracking |
+| `VITE_ENABLE_DEMO` | `true` = allow the offline demo outside dev. Leave unset in production. |
+
+| Key backend variable | Purpose |
+|---|---|
+| `APP_ENV` | `development` for local work. **Defaults to production-safe**: simulated pay-ins, `/docs` and localhost CORS are only on for `development`/`test`/`sandbox`. |
+| `JWT_SECRET_KEY` | At least 32 random bytes; the API refuses to start without it |
+| `DATABASE_URL`, `PAYSTACK_SECRET_KEY`, `DIDIT_*`, `BREVO_API_KEY`, `EMAIL_FROM` | Providers (see `backend/.env.example`) |
+| `RATE_LIMIT_STORAGE_URI` | `memory://` is per-process; use Redis if you run several instances |
 
 **Webhooks** (Paystack, Didit) must reach your machine: `ngrok http 8000`, then set the Paystack test webhook to
 `https://<tunnel>/api/v1/webhooks/paystack` and the Didit webhook to `.../api/v1/webhooks/didit`.
@@ -61,11 +103,21 @@ PostgreSQL binaries are present. Set `PAYSPLIT_TEST_PG_URL` to use your own loca
 | Privacy | `GET /api/v1/me/export` (JSON), `POST /api/v1/me/close` (records retained, money must be moved out first). |
 | Observability | JSON logs with request ids (no bodies/PII), Sentry on the API (`SENTRY_DSN`) and the web app (`VITE_SENTRY_DSN`), both scrubbing bodies, headers and query strings, `GET /api/v1/health` (checks the database). |
 
+## Submission checklist (fill in before sending)
+- [ ] Live URL (web): _add after deploying to Vercel_
+- [x] Live API: https://paysplit-bdxj.onrender.com (health: `/api/v1/health`)
+- [x] API documentation (OpenAPI / Swagger UI): https://paysplit-bdxj.onrender.com/docs
+- [ ] Demo video (3-5 min): _add the link after recording_
+- [ ] Tool-choice write-up: `docs/DECISIONS.md`
+
 ## Known limits (be upfront)
+- Transfer webhooks that arrive while that payout is being sent wait for it (they are never dropped); a Paystack "balance too low" refusal leaves the payout Pending and is retried, it does not fail the user's payout.
+- No monthly-summary email job yet and no phone-number OTP; password policy is length-based (12+ characters).
+- Rate limits are per-process (`memory://`); behind a load balancer with several instances, point `RATE_LIMIT_STORAGE_URI` at Redis.
 - Paystack **test mode** allows only 3 real account-name lookups per day; bank payouts to real accounts stay *Pending* until it resets.
 - Transfer fees are recorded as 0 (test mode charges none).
 - The admin "test pay-in" and the customer "simulate pay-in" credit through the same code as the real webhook but are labelled
-  **SANDBOX** and are disabled when `APP_ENV=production`; a real Paystack `charge.success` needs a transfer from Paystack's demo bank app.
+  **SANDBOX** and are refused unless `APP_ENV` is an explicit development/test value; a real Paystack `charge.success` needs a transfer from Paystack's demo bank app.
 - Push/SMS notifications are stored as preferences only; in-app and email are delivered. Two-step sign-in covers customer accounts, not the admin portal.
 - Access tokens are short-lived (30 min) but revocable: a password change, reset or account closure bumps `users.token_version` and ends every session.
 - International KYC uses the same hosted Didit flow; only the Nigeria BVN/NIN path was exercised.

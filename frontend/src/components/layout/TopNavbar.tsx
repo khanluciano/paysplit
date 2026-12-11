@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bell, LogOut, RotateCcw, Search, Settings, ShieldCheck, WalletCards, X } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
+import { DEMO_ENABLED } from '../../api/demoStore';
 
 interface TopNavbarProps {
   onOpenPayIn: () => void;
@@ -219,6 +220,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ onOpenPayIn }) => {
                       Complete KYC Onboarding
                     </button>
                   )}
+                  {DEMO_ENABLED && (
                   <button
                     type="button"
                     onClick={() => {
@@ -231,6 +233,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ onOpenPayIn }) => {
                     <RotateCcw className="h-4 w-4 text-slate-500" />
                     Reset Demo Data
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

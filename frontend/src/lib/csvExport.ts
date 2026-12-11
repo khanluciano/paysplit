@@ -4,11 +4,13 @@ import { formatKobo } from './money';
 export function exportTransactionsCsv(transactions: LedgerTransaction[], filename = 'paysplit-statement.csv'): void {
   const headers = ['Reference', 'Destination / Rule', 'Category', 'Kind', 'Date', 'Status', 'Amount (NGN)', 'Amount (Kobo)'];
   const escape = (val: string) => `"${val.replace(/"/g, '""')}"`;
+  // Spreadsheet apps run cells that start with = + - @ as formulas: neutralise free text we did not generate.
+  const safe = (val: string) => escape(/^[=+\-@\t\r]/.test(val) ? `'${val}` : val);
 
   const rows = transactions.map((tx) => [
-    escape(tx.reference),
-    escape(tx.destinationLabel),
-    escape(tx.category),
+    safe(tx.reference),
+    safe(tx.destinationLabel),
+    safe(tx.category),
     escape(tx.kind),
     escape(tx.dateIso),
     escape(tx.status),

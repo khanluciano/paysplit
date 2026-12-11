@@ -72,7 +72,7 @@ def run_reconciliation(db: Session, provider: TransferProvider | None, *, provid
 
     # 4. Payouts: stuck pending, and our status vs Paystack's own record.
     payouts = db.scalars(
-        select(Transaction).where(Transaction.kind == PAYOUT_KIND, Transaction.status.in_(("Pending", "Success")),
+        select(Transaction).where(Transaction.kind == PAYOUT_KIND, Transaction.status.in_(("Pending", "Success", "Failed", "Reversed")),
                                   Transaction.provider_reference.is_not(None)).order_by(Transaction.created_at.desc()).limit(provider_limit * 4)
     ).all()
     report.payoutsChecked = len(payouts)
@@ -95,7 +95,10 @@ def run_reconciliation(db: Session, provider: TransferProvider | None, *, provid
             local = t.status
             if remote == transfer_service.PENDING:
                 continue
-            if (local == "Pending") or (local == "Success" and remote in (transfer_service.FAILED, transfer_service.REVERSED)):
+            if local in ("Failed", "Reversed") and remote == transfer_service.SUCCESS:
+                # We refunded the user but the bank money DID go out: the one dangerous mismatch (double payment).
+                report.findings.append(Finding("paid_but_refunded", "error", f"We say {local} and refunded the user; Paystack says success", t.provider_reference))
+            elif (local == "Pending") or (local == "Success" and remote in (transfer_service.FAILED, transfer_service.REVERSED)):
                 report.findings.append(Finding("status_mismatch", "error", f"We say {local}; Paystack says {remote.lower()}", t.provider_reference))
             elif local == "Success" and remote != transfer_service.SUCCESS:
                 report.findings.append(Finding("status_mismatch", "warning", f"We say {local}; Paystack says {remote.lower()}", t.provider_reference))

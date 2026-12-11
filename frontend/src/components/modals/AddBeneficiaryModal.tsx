@@ -4,6 +4,7 @@ import { useAppState } from '../../context/AppStateContext';
 import { Beneficiary } from '../../types/paysplit';
 import { CategoryCombobox } from '../CategoryCombobox';
 import { ModalShell } from './ModalShell';
+import { SplitRuleModal } from './SplitRuleModal';
 
 interface AddBeneficiaryModalProps {
   open: boolean;
@@ -37,6 +38,8 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
   editingBeneficiary,
 }) => {
   const { state, createBeneficiary, updateBeneficiary } = useAppState();
+  const [createRuleAfter, setCreateRuleAfter] = useState(false);
+  const [ruleForBeneficiaryId, setRuleForBeneficiaryId] = useState<string | null>(null);
   const real = Boolean(getStoredAccessToken());
   const [name, setName] = useState('');
   const [bankName, setBankName] = useState(BANKS[0]);
@@ -130,6 +133,8 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving || !name.trim()) return;
+    const wantsRule = createRuleAfter;
+    setCreateRuleAfter(false);
     setError(null);
     const cleanedAcct = accountNumber.replace(/\D/g, '');
     const cleanCategory = category.trim() || 'Other';
@@ -161,13 +166,14 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
           ...(real && paymentDetailsEntered ? { bankCode } : {}),
         });
       } else {
-        await createBeneficiary({
+        const created = await createBeneficiary({
           name: name.trim(),
           bankName,
           ...(real ? { bankCode } : {}),
           accountNumber: cleanedAcct,
           category: cleanCategory,
         });
+        if (wantsRule) setRuleForBeneficiaryId(created.id);
       }
       onClose();
     } catch (err) {
@@ -178,6 +184,7 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
   };
 
   return (
+    <>
     <ModalShell
       open={open}
       onClose={onClose}
@@ -186,8 +193,8 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-slate-700">Recipient / Entity Name *</label>
-          <input
+          <label htmlFor="f-addbeneficiarymodal-recipient-entity-name-1" className="mb-1.5 block text-xs font-medium text-slate-700">Recipient / Entity Name *</label>
+          <input id="f-addbeneficiarymodal-recipient-entity-name-1"
             type="text"
             required
             value={name}
@@ -199,8 +206,8 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Bank Name *</label>
-            <select
+            <label htmlFor="f-addbeneficiarymodal-bank-name-2" className="mb-1.5 block text-xs font-medium text-slate-700">Bank Name *</label>
+            <select id="f-addbeneficiarymodal-bank-name-2"
               value={real ? bankCode : bankName}
               onChange={(e) => handleBankChange(e.target.value)}
               className="w-full rounded-xl border border-[#E4E4E4] bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#24A0ED] focus:outline-none"
@@ -224,8 +231,8 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">Account Number (10-digit NUBAN) *</label>
-            <input
+            <label htmlFor="f-addbeneficiarymodal-account-number-10-digit-nuban-3" className="mb-1.5 block text-xs font-medium text-slate-700">Account Number (10-digit NUBAN) *</label>
+            <input id="f-addbeneficiarymodal-account-number-10-digit-nuban-3"
               type="text"
               inputMode="numeric"
               required={!(real && editingBeneficiary)}
@@ -279,10 +286,22 @@ export const AddBeneficiaryModal: React.FC<AddBeneficiaryModalProps> = ({
             disabled={saving}
             className="flex-1 rounded-xl bg-[#24A0ED] py-2.5 text-sm font-semibold text-white hover:bg-[#1B8CD4] disabled:opacity-60"
           >
-            {saving ? 'Saving…' : editingBeneficiary ? 'Save Changes' : 'Add Beneficiary'}
+            {saving ? 'Saving…' : editingBeneficiary ? 'Save Changes' : 'Save Beneficiary'}
           </button>
         </div>
+        {!editingBeneficiary && (
+          <button
+            type="submit"
+            disabled={saving}
+            onClick={() => setCreateRuleAfter(true)}
+            className="w-full rounded-xl border border-[#24A0ED] bg-white py-2.5 text-sm font-semibold text-[#24A0ED] hover:bg-[#F4F9FF] disabled:opacity-60"
+          >
+            Save Beneficiary and Create Split Rule
+          </button>
+        )}
       </form>
     </ModalShell>
+    <SplitRuleModal open={ruleForBeneficiaryId !== null} onClose={() => setRuleForBeneficiaryId(null)} presetBeneficiaryId={ruleForBeneficiaryId ?? undefined} />
+    </>
   );
 };

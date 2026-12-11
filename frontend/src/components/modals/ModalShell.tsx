@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalShellProps {
@@ -22,14 +22,47 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   maxWidthClass = 'max-w-lg',
   children,
 }) => {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose; // a new onClose each render must not re-run the focus logic below
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const focusables = () =>
+      Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) ?? []
+      );
+    // Move focus into the dialog (first field, else the close button) and keep Tab inside it.
+    const first = focusables().find((el) => el.tagName !== 'BUTTON') ?? focusables()[0];
+    first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const firstEl = items[0];
+      const lastEl = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === firstEl) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && document.activeElement === lastEl) {
+        e.preventDefault();
+        firstEl.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus?.(); // hand focus back to whatever opened the dialog
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -39,6 +72,10 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={`relative w-full ${maxWidthClass} overflow-hidden rounded-3xl border border-[#E4E4E4] bg-white shadow-modal`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -56,7 +93,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           >
             <X className="h-4 w-4" />
           </button>
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
           {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
         </div>
         <div className="max-h-[78vh] overflow-y-auto px-6 py-5">{children}</div>

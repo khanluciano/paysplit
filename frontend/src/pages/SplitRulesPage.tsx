@@ -279,6 +279,7 @@ export const SplitRulesPage: React.FC<SplitRulesPageProps> = ({ onOpenAccountDet
                               <button
                                 type="button"
                                 title="Move priority up"
+                                aria-label="Move priority up"
                                 disabled={idx === 0}
                                 onClick={() => void act(moveRulePriority(rule.id, 'up'))}
                                 className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:hover:bg-transparent"
@@ -288,6 +289,7 @@ export const SplitRulesPage: React.FC<SplitRulesPageProps> = ({ onOpenAccountDet
                               <button
                                 type="button"
                                 title="Move priority down"
+                                aria-label="Move priority down"
                                 disabled={idx === filteredRules.length - 1}
                                 onClick={() => void act(moveRulePriority(rule.id, 'down'))}
                                 className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:hover:bg-transparent"
@@ -337,6 +339,7 @@ export const SplitRulesPage: React.FC<SplitRulesPageProps> = ({ onOpenAccountDet
                           <button
                             type="button"
                             title="Edit rule"
+                            aria-label="Edit rule"
                             onClick={() => {
                               setEditingRule(rule);
                               setRuleModalOpen(true);
@@ -348,7 +351,10 @@ export const SplitRulesPage: React.FC<SplitRulesPageProps> = ({ onOpenAccountDet
                           <button
                             type="button"
                             title="Delete rule"
-                            onClick={() => void act(deleteRule(rule.id))}
+                            aria-label="Delete rule"
+                            onClick={() => {
+                              if (window.confirm(`Delete the rule "${rule.name}"? Past splits and their records are kept.`)) void act(deleteRule(rule.id));
+                            }}
                             className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

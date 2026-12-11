@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_verified_user, require_verified_kyc
-from app.core.config import get_settings
+from app.core.config import get_settings, sandbox_endpoints_enabled
 from app.core.rate_limit import limiter
 from app.models.rule import SplitExecution, SplitExecutionItem, SplitExecutionSource
 from app.models.user import User
@@ -41,12 +41,12 @@ def simulate_pay_in(
     payload: SimulatePayInRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=60),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=40),
     user: User = Depends(require_verified_kyc),
     db: Session = Depends(get_db),
 ) -> SimulatePayInResponse:
     """Sandbox only: credit the caller's salary account through the same code the Paystack webhook uses."""
-    if get_settings().app_env.lower() == "production":
+    if not sandbox_endpoints_enabled(get_settings()):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
     reference = sandbox_ledger_reference(user.id, idempotency_key or str(uuid.uuid4()))
@@ -108,7 +108,7 @@ def preview_split(
 def run_split_now(
     request: Request,
     background_tasks: BackgroundTasks,
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=60),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", min_length=1, max_length=40),
     user: User = Depends(require_verified_kyc),
     db: Session = Depends(get_db),
 ) -> RunResponse:

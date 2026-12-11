@@ -118,6 +118,10 @@ async def _deliver_code(email: str, code: str) -> None:
     await email_provider.send_verification_code(email, code)
 
 
+_MAX_CODE_ATTEMPTS = 5
+_DUMMY_HASH = hash_password("timing-equaliser-not-a-real-password")
+
+
 @router.get("/me", response_model=UserResponse)
 def current_user(user: User = Depends(get_current_user)) -> UserResponse:
     return UserResponse(
@@ -129,6 +133,7 @@ def current_user(user: User = Depends(get_current_user)) -> UserResponse:
 
 
 @router.post("/register", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("10/hour")
 async def register(
     payload: RegisterRequest,
     request: Request,
@@ -137,17 +142,13 @@ async def register(
     email = str(payload.email).lower()
     existing = db.scalar(select(User).where(User.email == email))
     if existing is not None:
+        generic = MessageResponse(message="Registration successful. Check your email for a verification code.")
         if existing.is_email_verified or existing.role != "USER" or existing.closed_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email already exists",
-            )
-        # Registered earlier but never verified (for example the code email failed). Nobody has
-        # used this account, so let the sign-up be retried: refresh the details and send a new code.
+            # Same answer as a brand-new sign-up, so this endpoint cannot be used to discover who has an account.
+            return generic
+        # Registered earlier but never verified (for example the code email failed): send a fresh code. The password
+        # and name already on the account are NOT replaced, or anyone could take over a pending sign-up.
         code = generate_otp()
-        existing.full_name = payload.full_name
-        existing.dva_account_name = payload.full_name
-        existing.password_hash = hash_password(payload.password)
         _store_code(db, existing, code)
         db.commit()
         try:
@@ -157,7 +158,7 @@ async def register(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Verification email could not be sent; request another code",
             ) from exc
-        return MessageResponse(message="Registration successful. Check your email for a verification code.")
+        return generic
 
     user = User(
         account_code=_new_account_code(),
@@ -235,14 +236,15 @@ async def verify_email(
             )
             .order_by(EmailVerificationCode.created_at.desc())
         ).all()
-        for item in candidates:
+        item = candidates[0] if candidates else None  # newest code only: sending a new one voids the older ones
+        if item is not None:
             expiry = item.expires_at
             if expiry.tzinfo is None:
                 expiry = expiry.replace(tzinfo=timezone.utc)
-            if expiry > now and secrets.compare_digest(
-                item.code_digest,
-                digest_otp(payload.code, user.id),
-            ):
+            if expiry <= now or item.attempts >= _MAX_CODE_ATTEMPTS:
+                item.used_at = now  # expired or guessed at too often: this code is dead, ask for a new one
+                db.commit()
+            elif secrets.compare_digest(item.code_digest, digest_otp(payload.code, user.id)):
                 item.used_at = now
                 user.is_email_verified = True
                 record_audit(
@@ -254,7 +256,9 @@ async def verify_email(
                     ip_address=_client_ip(request),
                 )
                 db.commit()
-                break
+            else:
+                item.attempts += 1  # five wrong guesses burn the code, so a 6-digit code cannot be brute-forced
+                db.commit()
     return MessageResponse(message=_GENERIC_VERIFICATION_MESSAGE)
 
 
@@ -328,6 +332,8 @@ def login(
     db: Session = Depends(get_db),
 ) -> LoginResponse:
     user = db.scalar(select(User).where(User.email == str(payload.email).lower()))
+    if user is None:
+        verify_password(payload.password, _DUMMY_HASH)  # same work as a real check: timing must not reveal unknown emails
     if user is None or user.closed_at is not None or not verify_password(payload.password, user.password_hash):
         record_audit(
             db,
@@ -439,8 +445,8 @@ def update_profile(
     data = payload.model_dump(exclude_unset=True)
     if "firstName" in data or "lastName" in data:
         parts = user.full_name.strip().split()
-        first = (data.get("firstName") or (parts[0] if parts else "")).strip()
-        last = (data.get("lastName") if "lastName" in data else (" ".join(parts[1:]) if len(parts) > 1 else "")).strip()
+        first = (data.get("firstName") or "").strip() or (parts[0] if parts else "")
+        last = (data.get("lastName") or "").strip() if "lastName" in data else (" ".join(parts[1:]) if len(parts) > 1 else "")
         user.full_name = f"{first} {last}".strip()
     if "country" in data and data["country"] is not None:
         user.country = data["country"].strip().upper()

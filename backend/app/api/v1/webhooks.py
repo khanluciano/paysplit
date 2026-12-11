@@ -38,6 +38,9 @@ from app.services.webhook_security import verify_didit_signature, verify_paystac
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
+_FINAL_KYC = {"APPROVED", "REJECTED"}
+_SOFT_KYC = {"NOT_STARTED", "IN_PROGRESS"}
+
 
 @router.post("/didit", status_code=status.HTTP_200_OK)
 async def didit_webhook(
@@ -77,17 +80,19 @@ async def didit_webhook(
     if user is None:
         return {"status": "ignored", "reason": "unknown_session"}
 
+    raw_status = raw_status[:64]
     normalized = map_didit_status(raw_status)
     decision = payload.get("decision")
     reason = decision.get("reason") if isinstance(decision, dict) else None
     reason = reason or payload.get("reason")
+    reason = str(reason)[:500] if reason else None
 
     if record is not None:
         if record.normalized_status == normalized and record.raw_status == raw_status:
             return {"status": "duplicate", "kycStatus": normalized}
         record.normalized_status = normalized
         record.raw_status = raw_status or record.raw_status
-        record.reason = str(reason) if reason else None
+        record.reason = reason
     else:
         db.add(
             KycVerification(
@@ -96,13 +101,26 @@ async def didit_webhook(
                 session_id=session_id,
                 normalized_status=normalized,
                 raw_status=raw_status or "Unknown",
-                reason=str(reason) if reason else None,
+                reason=reason,
             )
         )
+
+    # Only the user's NEWEST session may change their status, and a late/out-of-order "in progress" style event must
+    # never undo a finished decision (approved -> in progress would silently block their money).
+    newest = db.scalar(
+        select(KycVerification.session_id).where(KycVerification.user_id == user.id).order_by(KycVerification.created_at.desc()).limit(1)
+    )
+    is_stale_session = record is not None and newest is not None and newest != session_id
+    is_regression = user.kyc_status in _FINAL_KYC and normalized in _SOFT_KYC
+    if is_stale_session or is_regression:
+        db.commit()
+        return {"status": "ignored", "reason": "stale_event", "kycStatus": user.kyc_status}
 
     user.kyc_status = normalized
     if normalized == "APPROVED":
         user.tier_label = "Tier 2"
+    else:
+        user.tier_label = "Tier 0 (Unverified)"
 
     if normalized in {"APPROVED", "REJECTED", "ACTION_REQUIRED"}:
         db.add(
@@ -113,6 +131,7 @@ async def didit_webhook(
                     "Your identity is verified. Automated salary splitting is now unlocked."
                     if normalized == "APPROVED"
                     else f"Your verification status is {normalized.replace('_', ' ').lower()}."
+                    + (f" Reason: {reason}" if reason and normalized in {"REJECTED", "ACTION_REQUIRED"} else "")
                 ),
                 link_to="/split-rules" if normalized == "APPROVED" else "/kyc",
             )
@@ -171,8 +190,10 @@ async def paystack_webhook(
             detail="Invalid JSON payload",
         ) from exc
 
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Expected a JSON object")
     event_name = event.get("event")
-    data = event.get("data") or {}
+    data = event.get("data") if isinstance(event.get("data"), dict) else {}
 
     if event_name in ("dedicatedaccount.assign.success", "dedicatedaccount.assign.failed"):
         return _handle_dva_assignment(db, event_name, data)
@@ -205,13 +226,14 @@ async def _handle_charge_success(
     if (
         not isinstance(reference, str)
         or not reference.strip()
-        or len(reference) > 76
         or not isinstance(amount_kobo, int)
         or isinstance(amount_kobo, bool)
         or amount_kobo <= 0
     ):
         raise HTTPException(status_code=422, detail="Missing or invalid reference/amount in charge.success payload")
     reference = reference.strip()
+    if len(reference) > 76:
+        return _ignore_charge(db, reference[:76], "reference_too_long", amount_kobo)
     if str(data.get("currency", "NGN")).upper() != "NGN":
         return _ignore_charge(db, reference, "unsupported_currency", amount_kobo)
     if str(data.get("status", "success")).lower() != "success":

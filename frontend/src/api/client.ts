@@ -351,13 +351,14 @@ export function createWalletApi(input: {
   category: string;
   targetKobo: number | null;
   color: BackendWallet['color'];
+  description?: string;
 }): Promise<BackendWallet> {
   return requestAuthenticatedJson<BackendWallet>('/wallets', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function updateWalletApi(
   id: string,
-  patch: Partial<{ name: string; category: string; targetKobo: number | null; color: BackendWallet['color'] }>,
+  patch: Partial<{ name: string; category: string; targetKobo: number | null; color: BackendWallet['color']; description: string }>,
 ): Promise<BackendWallet> {
   return requestAuthenticatedJson<BackendWallet>(`/wallets/${encodeURIComponent(id)}`, {
     method: 'PATCH',
@@ -374,7 +375,7 @@ export function moveWalletToSalaryApi(id: string, amountKobo: number): Promise<M
   const key = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random()}`;
   return requestAuthenticatedJson<MoveToSalaryResult>(`/wallets/${encodeURIComponent(id)}/move-to-salary`, {
     method: 'POST',
-    headers: { 'Idempotency-Key': key.slice(0, 60) },
+    headers: { 'Idempotency-Key': key.slice(0, 36) },
     body: JSON.stringify({ amountKobo }),
   });
 }
@@ -429,7 +430,7 @@ export function simulatePayInApi(amountKobo: number): Promise<SimulatePayInResul
   const key = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random()}`;
   return requestAuthenticatedJson<SimulatePayInResult>('/pay-in/simulate', {
     method: 'POST',
-    headers: { 'Idempotency-Key': key.slice(0, 60) },
+    headers: { 'Idempotency-Key': key.slice(0, 36) },
     body: JSON.stringify({ amountKobo }),
   });
 }
@@ -527,7 +528,7 @@ export function runSplitApi(): Promise<SplitRunResult> {
   const key = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random()}`;
   return requestAuthenticatedJson<SplitRunResult>('/allocations/run', {
     method: 'POST',
-    headers: { 'Idempotency-Key': key.slice(0, 60) },
+    headers: { 'Idempotency-Key': key.slice(0, 36) },
   });
 }
 
@@ -562,6 +563,8 @@ export interface TransactionQuery {
   q?: string;
   from?: string;
   to?: string;
+  walletId?: string;
+  beneficiaryId?: string;
   page?: number;
   pageSize?: number;
 }

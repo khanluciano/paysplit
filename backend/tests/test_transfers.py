@@ -264,6 +264,17 @@ def test_recipient_is_created_once_and_reused(env):
 
 
 # ====================================================================== failures return the money
+def test_our_own_low_paystack_balance_keeps_the_payout_pending(env):
+    uid = env.make_user()
+    tid = env.setup_payout(uid)
+    env.ps.initiate_mode = "reject"
+    env.ps.reject_reason = "Your balance is not enough to fulfil this request"
+    res = env.process(tid)
+    assert res.status == "pending" and env.state(tid).status == "Pending"   # not the user's fault: retry later, never refund
+    env.ps.initiate_mode = "ok"
+    assert env.process(tid).status in ("pending", "settled")
+
+
 def test_a_refused_transfer_returns_the_money_and_updates_the_run(env):
     uid = env.make_user()
     tid = env.setup_payout(uid, with_wallet=True)                        # a wallet rule succeeded, the payout will not
@@ -544,3 +555,18 @@ def test_paystack_adapter_maps_transfer_responses(monkeypatch):
     assert transfer_service.classify("success") == "SUCCESS" and transfer_service.classify("failed") == "FAILED"
     assert transfer_service.classify("reversed") == "REVERSED"
     assert all(transfer_service.classify(x) == "PENDING" for x in ("pending", "processing", "queued", "otp", "received", "", "weird-new-status"))
+
+
+def test_deleting_the_beneficiary_after_paystack_took_the_transfer_never_refunds_it(env):
+    """Regression: money that already left (or is in flight) must not be refunded to the salary account too."""
+    uid = env.make_user("late@example.com")
+    tid = env.setup_payout(uid)
+    assert env.process(tid).status == "pending"            # Paystack accepted it and is processing
+    with env.Session() as db:
+        db.execute(SplitRule.__table__.delete().where(SplitRule.user_id == uid))
+        db.execute(Beneficiary.__table__.delete().where(Beneficiary.user_id == uid))
+        db.commit()
+    assert env.process(tid).status == "pending" and env.state(tid).status == "Pending"   # still in flight: wait
+    env.ps.created[next(iter(env.ps.created))]["status"] = "success"
+    assert env.process(tid).status == "settled" and env.state(tid).status == "Success"
+    assert ledger_is_balanced(env)

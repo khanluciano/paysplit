@@ -281,17 +281,39 @@ class TransferProvider(Protocol):
     def verify_transfer(self, reference: str) -> TransferResult: ...
 
 
-def get_transfer_provider() -> TransferProvider:
+class PaymentProvider(BankDirectory, TransactionVerifier, DedicatedAccountProvider, TransferProvider, Protocol):
+    """Everything PaySplit needs from a payment rail, in one contract.
+
+    The split engine, ledger and scheduler only know this interface, never Paystack. To use another rail
+    (Flutterwave, Stripe, ...) write a class with these methods and return it from ``get_payment_provider``:
+
+    * bank list + account-name lookup      (``list_banks``, ``resolve_account``)
+    * confirm an incoming payment          (``verify_transaction``)
+    * give a user a collection account     (``create_customer``, ``create_dedicated_account``)
+    * pay a beneficiary, safely retryable  (``create_transfer_recipient``, ``initiate_transfer``,
+                                            ``finalize_transfer``, ``verify_transfer``)
+
+    Incoming provider webhooks are verified in ``services/webhook_security.py`` and handled in ``api/v1/webhooks.py``.
+    """
+
+
+def get_payment_provider() -> PaymentProvider:
+    """The one place that decides which payment rail is in use."""
     return PaystackProvider()
+
+
+# Narrow views of the same provider, kept so a caller (or a test) can ask for just the part it needs.
+def get_transfer_provider() -> TransferProvider:
+    return get_payment_provider()
 
 
 def get_bank_directory() -> BankDirectory:
-    return PaystackProvider()
+    return get_payment_provider()
 
 
 def get_dva_provider() -> DedicatedAccountProvider:
-    return PaystackProvider()
+    return get_payment_provider()
 
 
 def get_transaction_verifier() -> TransactionVerifier:
-    return PaystackProvider()
+    return get_payment_provider()
